@@ -73,7 +73,7 @@ export function PlanCard({
 
       <CardFooter className="mt-auto gap-2">
         {!trashed && canUpdate ? (
-          <Link href={`/admin/plans/${plan.id}/edit`} className="flex-1">
+          <Link href={`/admin/plans/${plan.ulid}/edit`} className="flex-1">
             <Button type="button" variant="outline" size="sm" className="w-full gap-2">
               <Pencil className="size-4" />
               Edit
@@ -91,7 +91,7 @@ export function PlanCard({
             type="button"
             variant="ghost"
             size="sm"
-            className="text-destructive hover:text-destructive"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={onDelete}
           >
             <Trash2 className="size-4" />

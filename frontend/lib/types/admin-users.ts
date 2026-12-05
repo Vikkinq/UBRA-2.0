@@ -1,4 +1,6 @@
 import type { PaginationMeta } from "@/lib/types/job-applications";
+import type { BillingCycleValue } from "@/lib/subscription-period";
+import { todayDateInputValue } from "@/lib/subscription-period";
 
 export type AdminUserStatus = "active" | "suspended";
 
@@ -9,7 +11,7 @@ export type AdminUserCounts = {
 };
 
 export type AdminUser = {
-  id: number;
+  ulid: string;
   user_code: string;
   name: string;
   username: string | null;
@@ -23,11 +25,33 @@ export type AdminUser = {
   created_at: string | null;
   updated_at: string | null;
   deleted_at?: string | null;
+  subscription?: AdminUserSubscription | null;
 };
 
 export type AdminRoleOption = {
   id: number;
   name: string;
+};
+
+export type AdminSubscriptionPlanOption = {
+  id: number;
+  name: string;
+  slug: string;
+  is_default: boolean;
+  trial_days: number;
+  prices: { billing_cycle: BillingCycleValue; amount: string }[];
+};
+
+export type AdminUserSubscription = {
+  ulid: string;
+  subscription_code: string;
+  plan_id: number;
+  plan_name: string | null;
+  billing_cycle: BillingCycleValue;
+  amount: string;
+  status: string;
+  period_starts: string | null;
+  period_ends: string | null;
 };
 
 export type AdminUsersListResponse = {
@@ -44,6 +68,9 @@ export type AdminUserFormValues = {
   password: string;
   password_confirmation: string;
   status: AdminUserStatus;
+  plan_id: number | "";
+  billing_cycle: BillingCycleValue;
+  period_starts: string;
 };
 
 export const emptyAdminUserFormValues: AdminUserFormValues = {
@@ -55,4 +82,7 @@ export const emptyAdminUserFormValues: AdminUserFormValues = {
   password: "",
   password_confirmation: "",
   status: "active",
+  plan_id: "",
+  billing_cycle: "monthly",
+  period_starts: todayDateInputValue(),
 };

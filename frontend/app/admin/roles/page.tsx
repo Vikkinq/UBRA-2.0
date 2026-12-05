@@ -11,17 +11,16 @@ import { ConfirmDestructiveModal } from "@/components/modals/ConfirmDestructiveM
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
 import { deleteAdminRole, fetchAdminRoles } from "@/lib/api/admin-roles";
 import { formatAdminRole } from "@/lib/admin-user-format";
 import { hasPermission } from "@/lib/has-permission";
-import type { AuthUser } from "@/lib/auth";
+import { useUser } from "@/lib/session";
 import type { AdminRole } from "@/lib/types/admin-roles";
 import type { PaginationMeta } from "@/lib/types/job-applications";
 import { cn } from "@/lib/utils";
 
 export default function AdminRolesPage() {
-  const [actor, setActor] = useState<AuthUser | null>(null);
+  const actor = useUser();
   const [roles, setRoles] = useState<AdminRole[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [search, setSearch] = useState("");
@@ -40,10 +39,6 @@ export default function AdminRolesPage() {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    api.get<AuthUser>("/user").then(({ data }) => setActor(data)).catch(() => setActor(null));
-  }, []);
 
   const loadRoles = useCallback(async () => {
     setLoading(true);

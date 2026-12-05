@@ -195,7 +195,7 @@ export function DashboardView({ userName }: { userName: string }) {
               ) : (
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {data.upcomingInterviews.map((interview) => (
-                    <li key={interview.id} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <li key={interview.ulid} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="font-medium text-foreground">
                           {interview.round_name || interview.interview_type || "Interview"} ·{" "}

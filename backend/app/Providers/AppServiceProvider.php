@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Models\JobApplication;
 use App\Models\JobInterview;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Observers\ReferenceCodeObserver;
 use App\Policies\DocumentPolicy;
@@ -42,9 +43,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Document::class, DocumentPolicy::class);
 
         User::observe(ReferenceCodeObserver::class);
-        JobApplication::observe(ReferenceCodeObserver::class);
-        JobInterview::observe(ReferenceCodeObserver::class);
-        Document::observe(ReferenceCodeObserver::class);
         Plan::observe(ReferenceCodeObserver::class);
+        Subscription::observe(ReferenceCodeObserver::class);
     }
 }

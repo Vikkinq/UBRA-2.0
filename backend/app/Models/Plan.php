@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -10,7 +11,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Plan extends Model
 {
-    use SoftDeletes;
+    use HasPublicUlid, SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'id',
+    ];
 
     protected $fillable = [
         'plan_code',
@@ -63,5 +71,24 @@ class Plan extends Model
         return $this->belongsToMany(Feature::class, 'plan_features')
             ->withPivot('value')
             ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<Subscription, $this>
+     */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    /**
+     * @param  mixed  $value
+     * @param  string|null  $field
+     */
+    public function resolveRouteBinding($value, $field = null): ?self
+    {
+        $field = $field ?: $this->getRouteKeyName();
+
+        return static::withTrashed()->where($field, $value)->firstOrFail();
     }
 }

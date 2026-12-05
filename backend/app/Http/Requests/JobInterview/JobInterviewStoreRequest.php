@@ -19,10 +19,10 @@ class JobInterviewStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'job_application_id' => [
+            'job_application_ulid' => [
                 'required',
-                'integer',
-                Rule::exists('job_applications', 'id')
+                'string',
+                Rule::exists('job_applications', 'ulid')
                     ->where('user_id', $this->user()->id)
                     ->whereNull('deleted_at'),
             ],

@@ -23,7 +23,7 @@ export function MasterdataTabs({ activeTab, onTabChange }: MasterdataTabsProps) 
             type="button"
             onClick={() => onTabChange(tabId)}
             className={cn(
-              "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors lg:w-full",
+              "flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors lg:w-full",
               isActive
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",

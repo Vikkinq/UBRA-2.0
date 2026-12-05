@@ -8,7 +8,7 @@ export type AdminPlanFeature = {
 };
 
 export type AdminPlan = {
-  id: number;
+  ulid: string;
   plan_code: string;
   name: string;
   slug: string;

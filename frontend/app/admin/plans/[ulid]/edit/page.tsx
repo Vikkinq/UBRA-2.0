@@ -21,8 +21,8 @@ import type { AdminPlanFormValues, FeatureOption } from "@/lib/types/admin-plans
 import { emptyAdminPlanFormValues } from "@/lib/types/admin-plans";
 
 export default function AdminPlanEditPage() {
-  const params = useParams<{ id: string }>();
-  const planId = Number(params.id);
+  const params = useParams<{ ulid: string }>();
+  const planUlid = params.ulid;
   const router = useRouter();
 
   const [values, setValues] = useState<AdminPlanFormValues>(emptyAdminPlanFormValues);
@@ -35,13 +35,13 @@ export default function AdminPlanEditPage() {
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    if (!Number.isFinite(planId)) {
+    if (!planUlid) {
       setNotFound(true);
       setLoading(false);
       return;
     }
 
-    Promise.all([fetchAdminPlan(planId), fetchAdminFeatureOptions()])
+    Promise.all([fetchAdminPlan(planUlid), fetchAdminFeatureOptions()])
       .then(([plan, options]) => {
         setFeatureOptions(options);
         const loaded = adminPlanToFormValues(plan);
@@ -50,7 +50,7 @@ export default function AdminPlanEditPage() {
       })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
-  }, [planId]);
+  }, [planUlid]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,7 +63,7 @@ export default function AdminPlanEditPage() {
     setSubmitting(true);
     setConfirmError(null);
     try {
-      await updateAdminPlan(planId, planFormToPayload(values));
+      await updateAdminPlan(planUlid, planFormToPayload(values));
       notify.edit("Plan", values.name);
       setConfirmOpen(false);
       router.push("/admin/plans");

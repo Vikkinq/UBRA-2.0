@@ -1,0 +1,71 @@
+/* Admin-only interactive affordances (scoped via AdminInteractiveScope on <html>). */
+
+@layer components {
+  [data-admin-interactive] [data-slot="button"]:not(:disabled):not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] button:not(:disabled):not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] a[href] {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [data-slot="breadcrumb-link"] {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] label[for]:not(.cursor-default) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [data-slot="select-trigger"]:not(:disabled):not([data-disabled]) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [data-slot="select-trigger"]:not(:disabled):not([data-disabled]):hover {
+    background-color: var(--muted);
+  }
+
+  [data-admin-interactive] [data-slot="select-item"]:not([data-disabled]) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [data-slot="select-item"]:not([data-disabled]):hover {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  [data-admin-interactive] [data-slot="checkbox"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [data-slot="checkbox"]:not(:disabled):hover {
+    border-color: color-mix(in oklch, var(--primary) 55%, var(--input));
+  }
+
+  [data-admin-interactive] [data-slot="sidebar-menu-button"]:not(:disabled):not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] [data-slot="sheet-close"],
+  [data-admin-interactive] [data-slot="dialog-close"] {
+    cursor: pointer;
+  }
+
+  [data-admin-interactive] button:disabled,
+  [data-admin-interactive] [data-slot="button"]:disabled,
+  [data-admin-interactive] [data-slot="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}

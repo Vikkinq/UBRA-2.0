@@ -10,7 +10,7 @@ import type { InterviewFormValues } from "./InterviewFormFields";
 
 function applicationLabel(applicationId: string, applications: JobApplication[]): string | null {
   if (!applicationId) return null;
-  const application = applications.find((item) => String(item.id) === applicationId);
+  const application = applications.find((item) => item.ulid === applicationId);
   if (!application) return null;
   return `${getCompanyDisplayName(application)} · ${application.job_title}`;
 }

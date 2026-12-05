@@ -7,15 +7,28 @@ use Illuminate\Support\Facades\DB;
 
 class ReferenceCodeService
 {
-    public function next(string $entity, string $prefix): string
-    {
-        $now = Carbon::now(config('app.timezone'));
-        $year = $now->year;
+    public function __construct(private readonly SystemSettingService $settings) {}
 
-        $sequence = DB::transaction(function () use ($entity, $year, $now): int {
+    public function next(string $entity, string $fallbackPrefix): string
+    {
+        $scheme = $this->settings->documentSchemeFor($entity);
+
+        $prefix = is_string($scheme['prefix'] ?? null) && $scheme['prefix'] !== ''
+            ? $scheme['prefix']
+            : $fallbackPrefix;
+        $separator = array_key_exists('separator', $scheme ?? []) ? (string) $scheme['separator'] : '-';
+        $includeYear = (bool) ($scheme['include_year'] ?? true);
+        $padding = max(1, min(12, (int) ($scheme['sequence_padding'] ?? 4)));
+        $resetYearly = (bool) ($scheme['reset_yearly'] ?? true);
+
+        $now = Carbon::now(config('app.timezone'));
+        $calendarYear = $now->year;
+        $counterYear = $resetYearly ? $calendarYear : 0;
+
+        $sequence = DB::transaction(function () use ($entity, $counterYear, $now): int {
             DB::table('reference_code_counters')->insertOrIgnore([
                 'entity' => $entity,
-                'year' => $year,
+                'year' => $counterYear,
                 'last_value' => 0,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -23,7 +36,7 @@ class ReferenceCodeService
 
             $counter = DB::table('reference_code_counters')
                 ->where('entity', $entity)
-                ->where('year', $year)
+                ->where('year', $counterYear)
                 ->lockForUpdate()
                 ->first();
 
@@ -39,6 +52,14 @@ class ReferenceCodeService
             return $nextValue;
         });
 
-        return sprintf('%s-%d-%04d', $prefix, $year, $sequence);
+        $parts = [$prefix];
+
+        if ($includeYear) {
+            $parts[] = (string) $calendarYear;
+        }
+
+        $parts[] = str_pad((string) $sequence, $padding, '0', STR_PAD_LEFT);
+
+        return implode($separator, $parts);
     }
 }

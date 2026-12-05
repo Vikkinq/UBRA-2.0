@@ -15,7 +15,7 @@ class UserResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'id' => $this->id,
+            'ulid' => $this->ulid,
             'user_code' => $this->user_code,
             'name' => $this->name,
             'username' => $this->username,
@@ -35,6 +35,25 @@ class UserResource extends JsonResource
                     'documents' => (int) ($this->documents_count ?? 0),
                 ],
             ),
+            'subscription' => $this->whenLoaded('activeSubscription', function () {
+                $subscription = $this->activeSubscription;
+
+                if ($subscription === null) {
+                    return null;
+                }
+
+                return [
+                    'ulid' => $subscription->ulid,
+                    'subscription_code' => $subscription->subscription_code,
+                    'plan_id' => $subscription->plan_id,
+                    'plan_name' => $subscription->relationLoaded('plan') ? $subscription->plan?->name : null,
+                    'billing_cycle' => $subscription->billing_cycle->value,
+                    'amount' => (string) $subscription->amount,
+                    'status' => $subscription->status->value,
+                    'period_starts' => $subscription->period_starts?->toDateString(),
+                    'period_ends' => $subscription->period_ends?->toDateString(),
+                ];
+            }),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'deleted_at' => $this->deleted_at?->toIso8601String(),

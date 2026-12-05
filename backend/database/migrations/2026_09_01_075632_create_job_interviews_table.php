@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('job_interviews', function (Blueprint $table) {
             $table->id();
-            $table->string('job_interview_code')->unique();
+            $table->ulid('ulid')->unique();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('job_application_id');
             $table->string('interview_type')->nullable();

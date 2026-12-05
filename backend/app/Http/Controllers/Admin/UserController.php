@@ -63,7 +63,7 @@ class UserController extends Controller
 
     public function show(User $user): JsonResponse
     {
-        $user->load('roles');
+        $user->load(['roles', 'activeSubscription.plan']);
         $user->loadCount(['jobApplications', 'jobInterviews', 'documents']);
 
         return response()->json([
@@ -73,7 +73,7 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): JsonResponse
     {
-        $user = $this->users->create($request->validated());
+        $user = $this->users->create($request->validated(), $request->user());
 
         return response()->json([
             'data' => new UserResource($user),
@@ -114,19 +114,19 @@ class UserController extends Controller
         ]);
     }
 
-    public function restore(int $id): JsonResponse
+    public function restore(User $user): JsonResponse
     {
-        $user = $this->users->restore($id);
+        $restored = $this->users->restore($user);
 
         return response()->json([
-            'data' => new UserResource($user),
+            'data' => new UserResource($restored),
             'message' => 'User restored.',
         ]);
     }
 
-    public function forceDestroy(int $id): JsonResponse
+    public function forceDestroy(User $user): JsonResponse
     {
-        $this->users->forceDelete($id);
+        $this->users->forceDelete($user);
 
         return response()->json([
             'message' => 'User permanently deleted.',

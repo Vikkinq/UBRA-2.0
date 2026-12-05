@@ -12,18 +12,21 @@ import { EmptyState } from "@/components/EmptyState";
 import { ConfirmUpdateModal } from "@/components/modals/ConfirmUpdateModal";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
+import { fetchAdminSubscriptionPlanOptions } from "@/lib/api/admin-plans";
 import { fetchAdminRoleOptions, fetchAdminUser, updateAdminUser } from "@/lib/api/admin-users";
-import type { AdminRoleOption, AdminUserFormValues } from "@/lib/types/admin-users";
+import { todayDateInputValue } from "@/lib/subscription-period";
+import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
 import { emptyAdminUserFormValues } from "@/lib/types/admin-users";
 
 export default function AdminUserEditPage() {
-  const params = useParams<{ id: string }>();
-  const userId = Number(params.id);
+  const params = useParams<{ ulid: string }>();
+  const userUlid = params.ulid;
   const router = useRouter();
 
   const [values, setValues] = useState<AdminUserFormValues>(emptyAdminUserFormValues);
   const [baseline, setBaseline] = useState<AdminUserFormValues | null>(null);
   const [roleOptions, setRoleOptions] = useState<AdminRoleOption[]>([]);
+  const [planOptions, setPlanOptions] = useState<AdminSubscriptionPlanOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -31,15 +34,20 @@ export default function AdminUserEditPage() {
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    if (!Number.isFinite(userId)) {
+    if (!userUlid) {
       setNotFound(true);
       setLoading(false);
       return;
     }
 
-    Promise.all([fetchAdminUser(userId), fetchAdminRoleOptions()])
-      .then(([user, roles]) => {
+    Promise.all([fetchAdminUser(userUlid), fetchAdminRoleOptions(), fetchAdminSubscriptionPlanOptions()])
+      .then(([user, roles, plans]) => {
         setRoleOptions(roles);
+        setPlanOptions(plans);
+
+        const defaultPlan = plans.find((plan) => plan.is_default) ?? plans[0];
+        const subscription = user.subscription;
+
         const loaded: AdminUserFormValues = {
           name: user.name,
           email: user.email,
@@ -49,13 +57,16 @@ export default function AdminUserEditPage() {
           password: "",
           password_confirmation: "",
           status: user.status,
+          plan_id: subscription?.plan_id ?? defaultPlan?.id ?? "",
+          billing_cycle: subscription?.billing_cycle ?? "monthly",
+          period_starts: subscription?.period_starts ?? todayDateInputValue(),
         };
         setValues(loaded);
         setBaseline(loaded);
       })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
-  }, [userId]);
+  }, [userUlid]);
 
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -75,6 +86,9 @@ export default function AdminUserEditPage() {
       contact: values.contact || undefined,
       role: values.role,
       status: values.status,
+      plan_id: values.plan_id,
+      billing_cycle: values.billing_cycle,
+      period_starts: values.period_starts,
     };
 
     if (values.password) {
@@ -83,7 +97,7 @@ export default function AdminUserEditPage() {
     }
 
     try {
-      await updateAdminUser(userId, payload);
+      await updateAdminUser(userUlid, payload);
       notify.edit("User", values.name);
       setConfirmOpen(false);
       router.push("/admin/users");
@@ -114,11 +128,11 @@ export default function AdminUserEditPage() {
     );
   }
 
-  const { changes, unchanged } = getUserFormChanges(baseline, values);
+  const { changes, unchanged } = getUserFormChanges(baseline, values, planOptions);
 
   return (
     <div>
-      <AdminPageHeader title="Edit user" description="Update profile, role, and account status." />
+      <AdminPageHeader title="Edit user" description="Update profile, role, status, and subscription." />
 
       <form onSubmit={handleFormSubmit} className="space-y-6">
         <UserForm
@@ -126,11 +140,12 @@ export default function AdminUserEditPage() {
           values={values}
           onChange={setValues}
           roleOptions={roleOptions}
+          planOptions={planOptions}
           disabled={submitting}
         />
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" disabled={submitting || values.plan_id === ""}>
             Review changes
           </Button>
           <Link href="/admin/users">

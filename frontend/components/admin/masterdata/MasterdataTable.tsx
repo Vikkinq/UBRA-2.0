@@ -11,14 +11,13 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
 import {
   deleteMasterdataRecord,
   fetchIndustryOptions,
   fetchMasterdataList,
 } from "@/lib/api/admin-masterdata";
 import { hasPermission } from "@/lib/has-permission";
-import type { AuthUser } from "@/lib/auth";
+import { useUser } from "@/lib/session";
 import { getMasterdataTabConfig, type MasterdataTabId, type MasterdataColumn } from "@/lib/masterdata-tabs";
 import type {
   CompanyMasterdataRecord,
@@ -36,7 +35,7 @@ const emptyFilters: Record<string, string> = {};
 export function MasterdataTable({ type }: MasterdataTableProps) {
   const config = getMasterdataTabConfig(type);
 
-  const [actor, setActor] = useState<AuthUser | null>(null);
+  const actor = useUser();
   const [rows, setRows] = useState<MasterdataRecord[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [search, setSearch] = useState("");
@@ -61,10 +60,6 @@ export function MasterdataTable({ type }: MasterdataTableProps) {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    api.get<AuthUser>("/user").then(({ data }) => setActor(data)).catch(() => setActor(null));
-  }, []);
 
   useEffect(() => {
     if (type !== "companies") return;

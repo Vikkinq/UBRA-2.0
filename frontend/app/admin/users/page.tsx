@@ -15,7 +15,6 @@ import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
 import {
   deleteAdminUser,
   fetchAdminRoleOptions,
@@ -27,7 +26,7 @@ import {
 import { formatAccountStatus, formatAdminRole } from "@/lib/admin-user-format";
 import { formatDate, getInitials } from "@/lib/format";
 import { hasPermission } from "@/lib/has-permission";
-import type { AuthUser } from "@/lib/auth";
+import { useUser } from "@/lib/session";
 import type { AdminRoleOption, AdminUser } from "@/lib/types/admin-users";
 import type { PaginationMeta } from "@/lib/types/job-applications";
 
@@ -36,7 +35,7 @@ const emptyFilters = { role: "", status: "" };
 type GeneralAction = "restore" | "activate" | "suspend";
 
 export default function AdminUsersPage() {
-  const [actor, setActor] = useState<AuthUser | null>(null);
+  const actor = useUser();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [roleOptions, setRoleOptions] = useState<AdminRoleOption[]>([]);
@@ -49,7 +48,7 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const [quickViewId, setQuickViewId] = useState<number | null>(null);
+  const [quickViewId, setQuickViewId] = useState<string | null>(null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
@@ -73,7 +72,6 @@ export default function AdminUsersPage() {
   }, [search]);
 
   useEffect(() => {
-    api.get<AuthUser>("/user").then(({ data }) => setActor(data)).catch(() => setActor(null));
     fetchAdminRoleOptions().then(setRoleOptions).catch(() => setRoleOptions([]));
   }, []);
 
@@ -134,7 +132,7 @@ export default function AdminUsersPage() {
     setDeleteLoading(true);
     setDeleteError(null);
     try {
-      await deleteAdminUser(deleteTarget.id);
+      await deleteAdminUser(deleteTarget.ulid);
       notify.delete("User", deleteTarget.name);
       setDeleteOpen(false);
       setQuickViewId(null);
@@ -151,7 +149,7 @@ export default function AdminUsersPage() {
     setForceLoading(true);
     setForceError(null);
     try {
-      await forceDeleteAdminUser(forceTarget.id);
+      await forceDeleteAdminUser(forceTarget.ulid);
       notify.delete("User", forceTarget.name);
       setForceOpen(false);
       setRefreshKey((k) => k + 1);
@@ -169,11 +167,11 @@ export default function AdminUsersPage() {
 
     try {
       if (generalAction === "restore") {
-        await restoreAdminUser(generalTarget.id);
+        await restoreAdminUser(generalTarget.ulid);
         notify.success("User restored", generalTarget.name);
       } else {
         const next = generalAction === "suspend" ? "suspended" : "active";
-        await patchAdminUserStatus(generalTarget.id, next);
+        await patchAdminUserStatus(generalTarget.ulid, next);
         notify.success(
           next === "suspended" ? "User suspended" : "User activated",
           generalTarget.name,
@@ -321,7 +319,7 @@ export default function AdminUsersPage() {
               </TableRow>
             ) : (
               users.map((user) => (
-                <TableRow key={user.id}>
+                <TableRow key={user.ulid}>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <Avatar className="size-9 rounded-lg">
@@ -347,13 +345,13 @@ export default function AdminUsersPage() {
                   <TableCell>
                     <div className="flex justify-end gap-1">
                       {hasPermission(actor, "view.users") ? (
-                        <Button type="button" size="icon-sm" variant="ghost" onClick={() => setQuickViewId(user.id)}>
+                        <Button type="button" size="icon-sm" variant="ghost" onClick={() => setQuickViewId(user.ulid)}>
                           <Eye className="size-4" />
                           <span className="sr-only">View</span>
                         </Button>
                       ) : null}
                       {!trashedOnly && canUpdate ? (
-                        <Link href={`/admin/users/${user.id}/edit`}>
+                        <Link href={`/admin/users/${user.ulid}/edit`}>
                           <Button type="button" size="icon-sm" variant="ghost">
                             <Pencil className="size-4" />
                             <span className="sr-only">Edit</span>
@@ -428,7 +426,7 @@ export default function AdminUsersPage() {
         <AppPagination meta={meta} onPageChange={setPage} noun="user" loading={loading} />
       </div>
 
-      <UserQuickView userId={quickViewId} onClose={() => setQuickViewId(null)} actor={actor} />
+      <UserQuickView userUlid={quickViewId} onClose={() => setQuickViewId(null)} actor={actor} />
 
       <ConfirmDestructiveModal
         open={deleteOpen}

@@ -11,16 +11,15 @@ import { EmptyState } from "@/components/EmptyState";
 import { ConfirmDestructiveModal } from "@/components/modals/ConfirmDestructiveModal";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
 import { deleteAdminPlan, fetchAdminPlans, restoreAdminPlan } from "@/lib/api/admin-plans";
 import { hasPermission } from "@/lib/has-permission";
-import type { AuthUser } from "@/lib/auth";
+import { useUser } from "@/lib/session";
 import type { AdminPlan } from "@/lib/types/admin-plans";
 
 const emptyFilters = { status: "", visibility: "" };
 
 export default function AdminPlansPage() {
-  const [actor, setActor] = useState<AuthUser | null>(null);
+  const actor = useUser();
   const [plans, setPlans] = useState<AdminPlan[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -40,10 +39,6 @@ export default function AdminPlansPage() {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    api.get<AuthUser>("/user").then(({ data }) => setActor(data)).catch(() => setActor(null));
-  }, []);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -101,7 +96,7 @@ export default function AdminPlansPage() {
     setDeleteLoading(true);
     setDeleteError(null);
     try {
-      await deleteAdminPlan(deleteTarget.id);
+      await deleteAdminPlan(deleteTarget.ulid);
       notify.delete("Plan", deleteTarget.name);
       setDeleteOpen(false);
       setDeleteTarget(null);
@@ -115,7 +110,7 @@ export default function AdminPlansPage() {
 
   async function handleRestore(plan: AdminPlan) {
     try {
-      await restoreAdminPlan(plan.id);
+      await restoreAdminPlan(plan.ulid);
       notify.success(`Restored ${plan.name}`);
       setRefreshKey((k) => k + 1);
     } catch (err) {
@@ -198,7 +193,7 @@ export default function AdminPlansPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {plans.map((plan) => (
             <PlanCard
-              key={plan.id}
+              key={plan.ulid}
               plan={plan}
               trashed={trashedOnly}
               canUpdate={canUpdate}

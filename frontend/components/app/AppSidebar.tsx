@@ -25,7 +25,7 @@ import { logoutSession } from "@/lib/logout";
 import { cn } from "@/lib/utils";
 
 interface AppUser {
-  id: string | number;
+  ulid: string;
   name: string;
   email: string;
 }

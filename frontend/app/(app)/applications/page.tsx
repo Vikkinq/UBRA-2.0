@@ -56,7 +56,7 @@ export default function ApplicationsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   // null = the modal is in "Add" mode, a number = we're editing that application
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   // true when the edit was started from the QuickView drawer, so we can go back to it afterwards
   const [returnToQuickView, setReturnToQuickView] = useState(false);
 
@@ -70,7 +70,7 @@ export default function ApplicationsPage() {
 
   // Row ids with a status change in flight, so their select can show a spinner
   // and reject further changes while saving.
-  const [savingStatusIds, setSavingStatusIds] = useState<Set<number>>(new Set());
+  const [savingStatusIds, setSavingStatusIds] = useState<Set<string>>(new Set());
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -79,17 +79,17 @@ export default function ApplicationsPage() {
   const [editBaseline, setEditBaseline] = useState<ApplicationFormValues | null>(null);
 
   // QuickView: we only store the id; the application itself is derived from the loaded list.
-  const [quickViewId, setQuickViewId] = useState<number | null>(null);
+  const [quickViewId, setQuickViewId] = useState<string | null>(null);
 
-  const quickViewIndex = applications.findIndex((application) => application.id === quickViewId);
+  const quickViewIndex = applications.findIndex((application) => application.ulid === quickViewId);
   const quickViewApplication = quickViewIndex >= 0 ? applications[quickViewIndex] : null;
 
   const quickViewNav = quickViewApplication
     ? {
         index: quickViewIndex,
         total: applications.length,
-        onPrev: () => setQuickViewId(applications[quickViewIndex - 1].id),
-        onNext: () => setQuickViewId(applications[quickViewIndex + 1].id),
+        onPrev: () => setQuickViewId(applications[quickViewIndex - 1].ulid),
+        onNext: () => setQuickViewId(applications[quickViewIndex + 1].ulid),
       }
     : undefined;
 
@@ -159,7 +159,7 @@ export default function ApplicationsPage() {
 
   function openEditModal(application: JobApplication, fromQuickView = false) {
     const baseline = buildFormValues(application);
-    setEditingId(application.id);
+    setEditingId(application.ulid);
     setEditBaseline(baseline);
     setReturnToQuickView(fromQuickView);
     setFormValues(baseline);
@@ -202,16 +202,16 @@ export default function ApplicationsPage() {
       name: option.label ?? previousStatus.name,
     };
 
-    setSavingStatusIds((ids) => new Set(ids).add(application.id));
-    setApplications((rows) => rows.map((row) => (row.id === application.id ? { ...row, status: optimisticStatus } : row)));
+    setSavingStatusIds((ids) => new Set(ids).add(application.ulid));
+    setApplications((rows) => rows.map((row) => (row.ulid === application.ulid ? { ...row, status: optimisticStatus } : row)));
 
     try {
-      const res = await api.patch(`/job-applications/${application.id}/status`, { status_id: option.value });
+      const res = await api.patch(`/job-applications/${application.ulid}/status`, { status_id: option.value });
       const saved: JobApplication | undefined = res.data?.data ?? res.data;
 
       // Reconcile with the server's copy in case its name/casing differs from the option label.
       if (saved?.status) {
-        setApplications((rows) => rows.map((row) => (row.id === application.id ? { ...row, status: saved.status } : row)));
+        setApplications((rows) => rows.map((row) => (row.ulid === application.ulid ? { ...row, status: saved.status } : row)));
       }
 
       notify.edit("Status Updated", {
@@ -221,7 +221,7 @@ export default function ApplicationsPage() {
     } catch (err) {
       console.error(err);
       // Roll back: the request failed, so the row shouldn't keep showing the new status.
-      setApplications((rows) => rows.map((row) => (row.id === application.id ? { ...row, status: previousStatus } : row)));
+      setApplications((rows) => rows.map((row) => (row.ulid === application.ulid ? { ...row, status: previousStatus } : row)));
       notify.error("Status Change Failed", {
         itemName: getApplicationItemName(application),
         description: getApiErrorMessage(err),
@@ -229,7 +229,7 @@ export default function ApplicationsPage() {
     } finally {
       setSavingStatusIds((ids) => {
         const next = new Set(ids);
-        next.delete(application.id);
+        next.delete(application.ulid);
         return next;
       });
     }
@@ -249,7 +249,7 @@ export default function ApplicationsPage() {
     setIsDeleteOpen(open);
 
     if (!open && deleteTarget && deleteFromQuickView) {
-      setQuickViewId(deleteTarget.id);
+      setQuickViewId(deleteTarget.ulid);
     }
   }
 
@@ -262,7 +262,7 @@ export default function ApplicationsPage() {
     try {
       const itemName = getApplicationItemName(deleteTarget);
 
-      await api.delete(`/job-applications/${deleteTarget.id}`);
+      await api.delete(`/job-applications/${deleteTarget.ulid}`);
 
       setIsDeleteOpen(false);
       notify.delete("Successfully Deleted!", {
@@ -472,7 +472,7 @@ export default function ApplicationsPage() {
             </TableHeader>
             <TableBody>
               {applications.map((application) => (
-                <TableRow key={application.id} data-state={application.id === quickViewId ? "selected" : undefined}>
+                <TableRow key={application.ulid} data-state={application.ulid === quickViewId ? "selected" : undefined}>
                   <TableCell className="text-muted-foreground">{formatAppliedDate(application.applied_at)}</TableCell>
                   <TableCell className="font-medium text-foreground">{getCompanyDisplayName(application)}</TableCell>
                   <TableCell className="text-muted-foreground">{application.job_title}</TableCell>
@@ -481,7 +481,7 @@ export default function ApplicationsPage() {
                       value={String(application.status.id)}
                       label={application.status.name}
                       options={statusOptions}
-                      isSaving={savingStatusIds.has(application.id)}
+                      isSaving={savingStatusIds.has(application.ulid)}
                       onChange={(option) => handleStatusChange(application, option)}
                     />
                   </TableCell>
@@ -496,7 +496,7 @@ export default function ApplicationsPage() {
                         size="icon"
                         className="size-8"
                         aria-label={`Quick view ${application.job_title}`}
-                        onClick={() => setQuickViewId(application.id)}
+                        onClick={() => setQuickViewId(application.ulid)}
                       >
                         <Eye className="size-4" />
                       </Button>

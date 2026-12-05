@@ -3,18 +3,27 @@
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { AdminRoleOption, AdminUserFormValues } from "@/lib/types/admin-users";
+import { UserSubscriptionFields } from "@/components/admin/users/UserSubscriptionFields";
+import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
 import { formatAdminRole } from "@/lib/admin-user-format";
 
 type UserFormProps = {
   values: AdminUserFormValues;
   onChange: (values: AdminUserFormValues) => void;
   roleOptions: AdminRoleOption[];
+  planOptions: AdminSubscriptionPlanOption[];
   mode: "create" | "edit";
   disabled?: boolean;
 };
 
-export function UserForm({ values, onChange, roleOptions, mode, disabled = false }: UserFormProps) {
+export function UserForm({
+  values,
+  onChange,
+  roleOptions,
+  planOptions,
+  mode,
+  disabled = false,
+}: UserFormProps) {
   function patch(partial: Partial<AdminUserFormValues>) {
     onChange({ ...values, ...partial });
   }
@@ -106,6 +115,13 @@ export function UserForm({ values, onChange, roleOptions, mode, disabled = false
           </div>
         ) : null}
       </div>
+
+      <UserSubscriptionFields
+        values={values}
+        onChange={onChange}
+        planOptions={planOptions}
+        disabled={disabled}
+      />
 
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="grid gap-2">

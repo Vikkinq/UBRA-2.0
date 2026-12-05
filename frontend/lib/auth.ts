@@ -1,6 +1,8 @@
 // frontend/lib/auth.ts
 import { cookies } from "next/headers";
 
+import { serverApiFetchBase } from "@/lib/server-api";
+
 export type CareerProfile = {
   id: number;
   user_id: number;
@@ -16,7 +18,7 @@ export type CareerProfile = {
 };
 
 export type AuthUser = {
-  id: number;
+  ulid: string;
   user_code: string;
   name: string;
   email: string;
@@ -28,7 +30,7 @@ export type AuthUser = {
 export async function getServerUser(): Promise<AuthUser | null> {
   const cookieStore = await cookies();
 
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_FETCH}/user`, {
+  const res = await fetch(`${serverApiFetchBase()}/user`, {
     headers: {
       Cookie: cookieStore.toString(),
       Referer: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",

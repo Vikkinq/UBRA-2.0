@@ -2,7 +2,9 @@
 
 namespace App\Services\Admin;
 
+use App\Models\Plan;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use App\Support\UserAccountStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -11,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class UserService
 {
+    public function __construct(private readonly SubscriptionService $subscriptions) {}
+
     public function revokeAuthSessions(User $user): void
     {
         DB::table('sessions')->where('user_id', $user->id)->delete();
@@ -20,9 +24,9 @@ class UserService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): User
+    public function create(array $data, ?User $changedBy = null): User
     {
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $changedBy) {
             $user = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'],
@@ -38,7 +42,17 @@ class UserService
                 $user->careerProfile()->create([]);
             }
 
-            return $user->load('roles');
+            $plan = Plan::query()->findOrFail($data['plan_id']);
+
+            $this->subscriptions->subscribe(
+                $user,
+                $plan,
+                (string) $data['billing_cycle'],
+                $changedBy,
+                Carbon::parse($data['period_starts']),
+            );
+
+            return $user->load(['roles', 'activeSubscription.plan']);
         });
     }
 
@@ -50,7 +64,7 @@ class UserService
         $this->assertCanManageUser($actor, $target);
         $this->assertSuperAdminRoleChangeSafe($target, $data['role']);
 
-        return DB::transaction(function () use ($target, $data) {
+        return DB::transaction(function () use ($target, $actor, $data) {
             $target->name = $data['name'];
             $target->email = $data['email'];
             $target->username = $data['username'] ?? null;
@@ -76,7 +90,17 @@ class UserService
                 $this->revokeAuthSessions($target);
             }
 
-            return $target->load('roles');
+            $plan = Plan::query()->findOrFail($data['plan_id']);
+
+            $this->subscriptions->syncActiveSubscription(
+                $target,
+                $plan,
+                (string) $data['billing_cycle'],
+                Carbon::parse($data['period_starts']),
+                $actor,
+            );
+
+            return $target->load(['roles', 'activeSubscription.plan']);
         });
     }
 
@@ -111,17 +135,22 @@ class UserService
         });
     }
 
-    public function restore(int $userId): User
+    public function restore(User $user): User
     {
-        $user = User::query()->onlyTrashed()->findOrFail($userId);
+        if (! $user->trashed()) {
+            abort(404);
+        }
+
         $user->restore();
 
         return $user->load('roles');
     }
 
-    public function forceDelete(int $userId): void
+    public function forceDelete(User $user): void
     {
-        $user = User::query()->onlyTrashed()->findOrFail($userId);
+        if (! $user->trashed()) {
+            abort(404);
+        }
 
         $this->assertNotLastSuperAdmin($user);
 

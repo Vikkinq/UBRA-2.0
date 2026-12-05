@@ -12,11 +12,10 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
 import { deleteAdminFeature, fetchAdminFeatures } from "@/lib/api/admin-features";
 import { formatPlanMoney } from "@/lib/plan-format";
 import { hasPermission } from "@/lib/has-permission";
-import type { AuthUser } from "@/lib/auth";
+import { useUser } from "@/lib/session";
 import type { AdminFeature } from "@/lib/types/admin-features";
 import type { PaginationMeta } from "@/lib/types/job-applications";
 
@@ -27,7 +26,7 @@ function typeLabel(type: AdminFeature["type"]) {
 }
 
 export default function AdminFeaturesPage() {
-  const [actor, setActor] = useState<AuthUser | null>(null);
+  const actor = useUser();
   const [features, setFeatures] = useState<AdminFeature[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [search, setSearch] = useState("");
@@ -47,10 +46,6 @@ export default function AdminFeaturesPage() {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    api.get<AuthUser>("/user").then(({ data }) => setActor(data)).catch(() => setActor(null));
-  }, []);
 
   const loadFeatures = useCallback(async () => {
     setLoading(true);

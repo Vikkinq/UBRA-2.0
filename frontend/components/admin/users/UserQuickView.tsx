@@ -25,24 +25,24 @@ import { fetchAdminUser } from "@/lib/api/admin-users";
 import { getApiErrorMessage } from "@/components/Toast";
 
 type UserQuickViewProps = {
-  userId: number | null;
+  userUlid: string | null;
   onClose: () => void;
   actor: AuthUser | null;
 };
 
-export function UserQuickView({ userId, onClose, actor }: UserQuickViewProps) {
+export function UserQuickView({ userUlid, onClose, actor }: UserQuickViewProps) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (userId === null) return;
+    if (userUlid === null) return;
 
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    fetchAdminUser(userId)
+    fetchAdminUser(userUlid)
       .then((data) => {
         if (!cancelled) setUser(data);
       })
@@ -56,13 +56,13 @@ export function UserQuickView({ userId, onClose, actor }: UserQuickViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userUlid]);
 
   const canEdit = hasPermission(actor, "update.users");
 
   return (
     <AppDrawer
-      open={userId !== null}
+      open={userUlid !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -73,7 +73,7 @@ export function UserQuickView({ userId, onClose, actor }: UserQuickViewProps) {
       loading={loading}
       footer={
         user && canEdit ? (
-          <Link href={`/admin/users/${user.id}/edit`} className="block">
+          <Link href={`/admin/users/${user.ulid}/edit`} className="block">
             <Button className="w-full gap-2">
               <Pencil className="size-4" />
               Edit user

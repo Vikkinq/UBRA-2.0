@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\BillingCycle;
 use App\Support\UserAccountStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,6 +29,9 @@ class StoreUserRequest extends FormRequest
             'role' => ['required', 'string', Rule::exists(Role::class, 'name')],
             'password' => ['required', 'string', Password::defaults(), 'confirmed'],
             'status' => ['sometimes', 'string', Rule::in(UserAccountStatus::values())],
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'billing_cycle' => ['required', 'string', Rule::in(BillingCycle::values())],
+            'period_starts' => ['required', 'date'],
         ];
     }
 }

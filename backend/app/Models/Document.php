@@ -3,12 +3,22 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAuthenticatedUser;
+use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Document extends Model
 {
-    use BelongsToAuthenticatedUser;
+    use BelongsToAuthenticatedUser, HasPublicUlid;
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'id',
+        'user_id',
+        'job_application_id',
+    ];
 
     protected $fillable = [
         'user_id',

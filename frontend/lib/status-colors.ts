@@ -23,6 +23,10 @@ const statusColorMap: Record<string, StatusColorKey> = {
   archived: "gray",
   active: "green",
   suspended: "red",
+  pending: "amber",
+  expired: "gray",
+  cancelled: "gray",
+  closed: "gray",
 };
 
 interface StatusColorSet {

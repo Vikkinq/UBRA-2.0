@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { isAdmin } from "@/lib/is-admin";
+import { serverApiFetchBase } from "@/lib/server-api";
 
 const SESSION_COOKIE_NAME = "laravel-session";
 
@@ -17,7 +18,7 @@ async function getSessionUser(
   request: NextRequest,
 ): Promise<{ roles: string[]; redirect_path?: string } | null> {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_FETCH}/user`, {
+    const res = await fetch(`${serverApiFetchBase()}/user`, {
       headers: {
         Cookie: request.headers.get("cookie") ?? "",
         Referer: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
@@ -36,26 +37,15 @@ function isProtectedPath(pathname: string): boolean {
   return protectedPrefixes.some((prefix) => pathname.startsWith(prefix));
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME);
   const { pathname } = request.nextUrl;
 
   const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/register");
   const isProtectedRoute = isProtectedPath(pathname);
-  const isAdminRoute = pathname.startsWith("/admin");
 
   if (isProtectedRoute && !sessionCookie) {
     return NextResponse.redirect(new URL("/login", request.url));
-  }
-
-  if (isAdminRoute && sessionCookie) {
-    const user = await getSessionUser(request);
-    if (!user) {
-      return NextResponse.redirect(new URL("/login", request.url));
-    }
-    if (!isAdmin(user)) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
-    }
   }
 
   if (isAuthRoute && sessionCookie) {

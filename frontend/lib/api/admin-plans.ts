@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import type { AdminPlan, AdminPlansListResponse, FeatureOption } from "@/lib/types/admin-plans";
+import type { AdminSubscriptionPlanOption } from "@/lib/types/admin-users";
 
 export type AdminPlansListParams = {
   search?: string;
@@ -22,13 +23,18 @@ export type AdminPlanPayload = {
   features: { feature_id: number; value: number | null }[];
 };
 
+export async function fetchAdminSubscriptionPlanOptions(): Promise<AdminSubscriptionPlanOption[]> {
+  const { data } = await api.get<{ data: AdminSubscriptionPlanOption[] }>("/admin/plans/subscription-options");
+  return data.data;
+}
+
 export async function fetchAdminPlans(params: AdminPlansListParams = {}): Promise<AdminPlansListResponse> {
   const { data } = await api.get<AdminPlansListResponse>("/admin/plans", { params });
   return data;
 }
 
-export async function fetchAdminPlan(id: number): Promise<AdminPlan> {
-  const { data } = await api.get<{ data: AdminPlan }>(`/admin/plans/${id}`);
+export async function fetchAdminPlan(ulid: string): Promise<AdminPlan> {
+  const { data } = await api.get<{ data: AdminPlan }>(`/admin/plans/${ulid}`);
   return data.data;
 }
 
@@ -42,16 +48,16 @@ export async function createAdminPlan(payload: AdminPlanPayload): Promise<AdminP
   return data.data;
 }
 
-export async function updateAdminPlan(id: number, payload: AdminPlanPayload): Promise<AdminPlan> {
-  const { data } = await api.put<{ data: AdminPlan }>(`/admin/plans/${id}`, payload);
+export async function updateAdminPlan(ulid: string, payload: AdminPlanPayload): Promise<AdminPlan> {
+  const { data } = await api.put<{ data: AdminPlan }>(`/admin/plans/${ulid}`, payload);
   return data.data;
 }
 
-export async function deleteAdminPlan(id: number): Promise<void> {
-  await api.delete(`/admin/plans/${id}`);
+export async function deleteAdminPlan(ulid: string): Promise<void> {
+  await api.delete(`/admin/plans/${ulid}`);
 }
 
-export async function restoreAdminPlan(id: number): Promise<AdminPlan> {
-  const { data } = await api.patch<{ data: AdminPlan }>(`/admin/plans/${id}/restore`);
+export async function restoreAdminPlan(ulid: string): Promise<AdminPlan> {
+  const { data } = await api.patch<{ data: AdminPlan }>(`/admin/plans/${ulid}/restore`);
   return data.data;
 }

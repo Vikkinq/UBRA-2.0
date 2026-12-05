@@ -55,9 +55,12 @@ class PlanService
         $plan->delete();
     }
 
-    public function restore(int $planId): Plan
+    public function restore(Plan $plan): Plan
     {
-        $plan = Plan::query()->onlyTrashed()->findOrFail($planId);
+        if (! $plan->trashed()) {
+            abort(404);
+        }
+
         $plan->restore();
 
         return $this->reload($plan);

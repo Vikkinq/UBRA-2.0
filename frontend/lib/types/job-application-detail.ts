@@ -1,8 +1,7 @@
 import type { NamedRelation, JobApplication } from "./job-applications";
 
 export interface ApplicationDocument {
-  id: number;
-  document_code: string;
+  ulid: string;
   type: string;
   file_name: string;
   file_size: number | null;
@@ -20,7 +19,7 @@ export interface ApplicationHistoryEntry {
 }
 
 export interface ApplicationInterviewSummary {
-  id: number;
+  ulid: string;
   interview_type: string | null;
   round_name: string | null;
   scheduled_at: string | null;

@@ -10,20 +10,35 @@ import { UserForm } from "@/components/admin/users/UserForm";
 import { ConfirmCreateModal } from "@/components/modals/ConfirmCreateModal";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
+import { fetchAdminSubscriptionPlanOptions } from "@/lib/api/admin-plans";
 import { createAdminUser, fetchAdminRoleOptions } from "@/lib/api/admin-users";
-import type { AdminRoleOption, AdminUserFormValues } from "@/lib/types/admin-users";
+import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
 import { emptyAdminUserFormValues } from "@/lib/types/admin-users";
 
 export default function AdminUserCreatePage() {
   const router = useRouter();
   const [values, setValues] = useState<AdminUserFormValues>(emptyAdminUserFormValues);
   const [roleOptions, setRoleOptions] = useState<AdminRoleOption[]>([]);
+  const [planOptions, setPlanOptions] = useState<AdminSubscriptionPlanOption[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchAdminRoleOptions().then(setRoleOptions).catch(() => setRoleOptions([]));
+  }, []);
+
+  useEffect(() => {
+    fetchAdminSubscriptionPlanOptions()
+      .then((plans) => {
+        setPlanOptions(plans);
+        setValues((prev) => {
+          if (prev.plan_id !== "") return prev;
+          const defaultPlan = plans.find((plan) => plan.is_default) ?? plans[0];
+          return defaultPlan ? { ...prev, plan_id: defaultPlan.id } : prev;
+        });
+      })
+      .catch(() => setPlanOptions([]));
   }, []);
 
   function handleFormSubmit(e: React.FormEvent) {
@@ -37,16 +52,7 @@ export default function AdminUserCreatePage() {
     setConfirmError(null);
 
     try {
-      await createAdminUser({
-        name: values.name,
-        email: values.email,
-        username: values.username || undefined,
-        contact: values.contact || undefined,
-        role: values.role,
-        password: values.password,
-        password_confirmation: values.password_confirmation,
-        status: values.status,
-      });
+      await createAdminUser(values);
       notify.create("User", values.name);
       setConfirmOpen(false);
       router.push("/admin/users");
@@ -58,9 +64,11 @@ export default function AdminUserCreatePage() {
     }
   }
 
+  const canSubmit = values.plan_id !== "" && values.period_starts;
+
   return (
     <div>
-      <AdminPageHeader title="Create user" description="Add a new account and assign a role." />
+      <AdminPageHeader title="Create user" description="Add a new account, role, and subscription." />
 
       <form onSubmit={handleFormSubmit} className="space-y-6">
         <UserForm
@@ -68,11 +76,12 @@ export default function AdminUserCreatePage() {
           values={values}
           onChange={setValues}
           roleOptions={roleOptions}
+          planOptions={planOptions}
           disabled={submitting}
         />
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" disabled={submitting || !canSubmit}>
             Review & create
           </Button>
           <Link href="/admin/users">
@@ -90,7 +99,7 @@ export default function AdminUserCreatePage() {
         }}
         entity="user"
         itemName={values.name || values.email}
-        fields={getUserFormSummaryFields(values, roleOptions)}
+        fields={getUserFormSummaryFields(values, roleOptions, planOptions)}
         onConfirm={handleConfirmCreate}
         isLoading={submitting}
         error={confirmError}

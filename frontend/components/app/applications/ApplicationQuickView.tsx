@@ -121,7 +121,7 @@ export function ApplicationQuickView({
   }, [application]);
 
   const listItem = application ?? lastApplication;
-  const detailId = application?.id ?? null;
+  const detailId = application?.ulid ?? null;
   const statusVersion = application?.status.id;
 
   useEffect(() => {
@@ -310,7 +310,7 @@ export function ApplicationQuickView({
           ) : (
             <ul className="space-y-3">
               {interviews.map((interview) => (
-                <li key={interview.id} className="rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                <li key={interview.ulid} className="rounded-lg border border-border bg-muted/20 p-3 text-sm">
                   <p className="font-medium text-foreground">
                     {interview.round_name || interview.interview_type || "Interview"}
                   </p>
@@ -343,7 +343,7 @@ export function ApplicationQuickView({
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border">
               {documents.map((document) => (
-                <li key={document.id} className="flex items-start gap-3 px-3 py-3 text-sm">
+                <li key={document.ulid} className="flex items-start gap-3 px-3 py-3 text-sm">
                   <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-foreground">{document.file_name}</p>

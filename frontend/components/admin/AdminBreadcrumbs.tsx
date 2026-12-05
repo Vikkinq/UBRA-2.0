@@ -13,6 +13,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { useAdminBreadcrumbOverride } from "@/components/admin/AdminBreadcrumbContext";
 import { adminNavLabelBySegment } from "@/lib/admin-nav-items";
 
 function toLabel(segment: string) {
@@ -22,8 +23,7 @@ function toLabel(segment: string) {
   );
 }
 
-export function AdminBreadcrumbs() {
-  const pathname = usePathname();
+function crumbsFromPathname(pathname: string | null) {
   const segments = pathname?.split("/").filter(Boolean) ?? [];
   const adminSegments = segments[0] === "admin" ? segments.slice(1) : segments;
 
@@ -46,6 +46,19 @@ export function AdminBreadcrumbs() {
     });
   }
 
+  return crumbs;
+}
+
+export function AdminBreadcrumbs() {
+  const pathname = usePathname();
+  const override = useAdminBreadcrumbOverride();
+
+  const crumbs =
+    override?.map((crumb) => ({
+      label: crumb.label,
+      href: crumb.href,
+    })) ?? crumbsFromPathname(pathname);
+
   return (
     <Breadcrumb>
       <BreadcrumbList>
@@ -59,11 +72,12 @@ export function AdminBreadcrumbs() {
 
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1;
+          const key = `${crumb.label}-${crumb.href ?? "page"}-${index}`;
 
           return (
-            <Fragment key={crumb.href}>
+            <Fragment key={key}>
               <BreadcrumbItem>
-                {isLast ? (
+                {isLast || !crumb.href ? (
                   <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
                 ) : (
                   <BreadcrumbLink render={<Link href={crumb.href} />}>{crumb.label}</BreadcrumbLink>

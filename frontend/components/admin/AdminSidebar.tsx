@@ -180,7 +180,7 @@ function SidebarEdgeToggle() {
       type="button"
       onClick={toggleSidebar}
       aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-      className="absolute top-1/2 -right-3 z-20 flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground"
+      className="absolute top-1/2 -right-3 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:border-primary/30 hover:bg-accent hover:text-foreground"
     >
       <ChevronLeft className={cn("size-3.5 transition-transform", isCollapsed && "rotate-180")} />
     </button>

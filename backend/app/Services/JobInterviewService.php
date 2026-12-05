@@ -16,7 +16,7 @@ class JobInterviewService
     }
 
     /**
-     * @param  array<string, mixed>  $data  Validated data, including job_application_id.
+     * @param  array<string, mixed>  $data  Validated data, including job_application_ulid.
      */
     public function create(User $user, array $data): JobInterview
     {
@@ -25,13 +25,13 @@ class JobInterviewService
         return DB::transaction(function () use ($user, $data) {
             $application = $user
                 ->jobApplications()
-                ->whereKey($data['job_application_id'])
+                ->where('ulid', $data['job_application_ulid'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
             $interview = $application->interviews()->create(
                 collect($data)
-                    ->except('job_application_id')
+                    ->except('job_application_ulid')
                     ->put('user_id', $user->id)
                     ->all()
             );

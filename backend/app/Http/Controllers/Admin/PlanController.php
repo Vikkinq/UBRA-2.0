@@ -8,13 +8,24 @@ use App\Http\Requests\Admin\UpdatePlanRequest;
 use App\Http\Resources\Admin\PlanResource;
 use App\Models\Plan;
 use App\Services\Admin\PlanService;
+use App\Services\Admin\SubscriptionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PlanController extends Controller
 {
-    public function __construct(private readonly PlanService $plans) {}
+    public function __construct(
+        private readonly PlanService $plans,
+        private readonly SubscriptionService $subscriptions,
+    ) {}
+
+    public function subscriptionOptions(): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->subscriptions->subscriptionPlanOptions(),
+        ]);
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -91,9 +102,9 @@ class PlanController extends Controller
         ]);
     }
 
-    public function restore(int $id): JsonResponse
+    public function restore(Plan $plan): JsonResponse
     {
-        $plan = $this->plans->restore($id);
+        $plan = $this->plans->restore($plan);
 
         return response()->json([
             'data' => new PlanResource($plan),

@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('plans', function (Blueprint $table) {
             $table->id();
+            $table->ulid('ulid')->unique();
             $table->string('plan_code')->unique();
             $table->string('name');
             $table->string('slug')->unique();

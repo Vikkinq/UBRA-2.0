@@ -102,8 +102,8 @@ function InterviewsPageContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formValues, setFormValues] = useState<InterviewFormValues>(emptyInterviewFormValues);
   const [formError, setFormError] = useState<string | null>(null);
-  const [editingInterviewId, setEditingInterviewId] = useState<number | null>(null);
-  const [quickViewId, setQuickViewId] = useState<number | null>(null);
+  const [editingInterviewId, setEditingInterviewId] = useState<string | null>(null);
+  const [quickViewId, setQuickViewId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobInterview | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -216,7 +216,7 @@ function InterviewsPageContent() {
 
   const calendarDays = useMemo(() => getCalendarDays(visibleMonth), [visibleMonth]);
   const todayKey = getLocalDateKey(new Date());
-  const quickViewInterview = interviews.find((interview) => interview.id === quickViewId) ?? null;
+  const quickViewInterview = interviews.find((interview) => interview.ulid === quickViewId) ?? null;
 
   function changeMonth(amount: number) {
     setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + amount, 1));
@@ -230,7 +230,7 @@ function InterviewsPageContent() {
 
   function openCreateModal() {
     const defaultDate = selectedDate ?? "";
-    setFormValues({ ...emptyInterviewFormValues, jobApplicationId: applications[0] ? String(applications[0].id) : "", date: defaultDate });
+    setFormValues({ ...emptyInterviewFormValues, jobApplicationId: applications[0] ? applications[0].ulid : "", date: defaultDate });
     setFormError(null);
     setEditBaseline(null);
     setConfirmError(null);
@@ -241,7 +241,7 @@ function InterviewsPageContent() {
   function openEditModal(interview: JobInterview) {
     const scheduled = getLocalDateTimeInputs(interview.scheduled_at);
     const baseline: InterviewFormValues = {
-      jobApplicationId: String(interview.job_application_id),
+      jobApplicationId: interview.job_application.ulid,
       interviewType: interview.interview_type ?? "",
       roundName: interview.round_name ?? "",
       date: scheduled.date,
@@ -255,7 +255,7 @@ function InterviewsPageContent() {
     };
     setFormValues(baseline);
     setEditBaseline(baseline);
-    setEditingInterviewId(interview.id);
+    setEditingInterviewId(interview.ulid);
     setQuickViewId(null);
     setFormError(null);
     setConfirmError(null);
@@ -293,7 +293,7 @@ function InterviewsPageContent() {
 
   function handleDeleteDialogOpenChange(open: boolean) {
     setIsDeleteOpen(open);
-    if (!open && deleteTarget && restoreQuickViewAfterDelete) setQuickViewId(deleteTarget.id);
+    if (!open && deleteTarget && restoreQuickViewAfterDelete) setQuickViewId(deleteTarget.ulid);
   }
 
   async function handleDeleteInterview() {
@@ -301,7 +301,7 @@ function InterviewsPageContent() {
     setIsDeleting(true);
     setDeleteError(null);
     try {
-      await api.delete(`/job-interviews/${deleteTarget.id}`);
+      await api.delete(`/job-interviews/${deleteTarget.ulid}`);
       const itemName = `${getCompanyDisplayName(deleteTarget.job_application)} · ${deleteTarget.job_application.job_title}`;
       if (interviews.length === 1 && listPage > 1) setListPage((page) => page - 1);
       setRestoreQuickViewAfterDelete(false);
@@ -341,7 +341,7 @@ function InterviewsPageContent() {
   async function handleConfirmSave() {
     setIsSubmitting(true);
     setConfirmError(null);
-    const application = applications.find((item) => String(item.id) === formValues.jobApplicationId);
+    const application = applications.find((item) => item.ulid === formValues.jobApplicationId);
 
     try {
       const scheduledAt = formValues.date && formValues.time ? `${formValues.date} ${formValues.time}:00` : null;
@@ -361,7 +361,7 @@ function InterviewsPageContent() {
         const interviewId = editingInterviewId;
         const response = await api.put(`/job-interviews/${interviewId}`, payload);
         const saved: JobInterview = response.data?.data ?? response.data;
-        setInterviews((rows) => rows.map((interview) => (interview.id === interviewId ? saved : interview)));
+        setInterviews((rows) => rows.map((interview) => (interview.ulid === interviewId ? saved : interview)));
         setEditingInterviewId(null);
         setEditBaseline(null);
         setIsConfirmOpen(false);
@@ -374,7 +374,7 @@ function InterviewsPageContent() {
       } else {
         await api.post("/job-interviews", {
           ...payload,
-          job_application_id: Number(formValues.jobApplicationId),
+          job_application_ulid: formValues.jobApplicationId,
         });
         setIsConfirmOpen(false);
         setIsModalOpen(false);
@@ -472,7 +472,7 @@ function InterviewsPageContent() {
                     <div className="mt-1 space-y-1">
                       {dayInterviews.slice(0, 2).map((interview) => (
                         <div
-                          key={interview.id}
+                          key={interview.ulid}
                           className={`truncate rounded px-1 py-0.5 text-[10px] leading-4 sm:text-xs ${isSelected ? "bg-primary/15 text-primary" : "bg-violet-500/10 text-violet-700 dark:text-violet-300"}`}
                         >
                           {interview.scheduled_at ? formatTime(interview.scheduled_at) : ""} {getCompanyDisplayName(interview.job_application)}
@@ -565,7 +565,7 @@ function InterviewsPageContent() {
                 </TableHeader>
                 <TableBody>
                   {displayedInterviews.map((interview) => (
-                    <TableRow key={interview.id}>
+                    <TableRow key={interview.ulid}>
                       <TableCell className="align-top">
                         {interview.scheduled_at ? (
                           <>
@@ -594,7 +594,7 @@ function InterviewsPageContent() {
                           size="icon"
                           className="size-8"
                           aria-label={`View ${interview.round_name || "interview"}`}
-                          onClick={() => setQuickViewId(interview.id)}
+                          onClick={() => setQuickViewId(interview.ulid)}
                         >
                           <Eye className="size-4" />
                         </Button>

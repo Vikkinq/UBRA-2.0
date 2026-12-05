@@ -3,13 +3,22 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAuthenticatedUser;
+use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class JobApplication extends Model
 {
-    use BelongsToAuthenticatedUser, HasFactory, SoftDeletes;
+    use BelongsToAuthenticatedUser, HasFactory, HasPublicUlid, SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'id',
+        'user_id',
+    ];
 
     protected $fillable = [
         'user_id',

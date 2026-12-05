@@ -9,7 +9,7 @@ class AuthenticationService
     public function currentUserPayload(User $user): array
     {
         return [
-            'id' => $user->id,
+            'ulid' => $user->ulid,
             'user_code' => $user->user_code,
             'name' => $user->name,
             'email' => $user->email,

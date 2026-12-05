@@ -31,6 +31,7 @@ class DatabaseSeeder extends Seeder
             PlanFeatureSeeder::class,
             UserSeeder::class,
             CompanySeeder::class,
+            SystemSettingSeeder::class,
         ]);
     }
 }

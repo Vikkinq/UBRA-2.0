@@ -4,6 +4,8 @@ namespace App\Actions\Fortify;
 
 use App\Http\Requests\UserRequest;
 use App\Models\User;
+use App\Services\Admin\SubscriptionService;
+use App\Support\BillingCycle;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -13,6 +15,8 @@ use Laravel\Fortify\Contracts\CreatesNewUsers;
 class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules;
+
+    public function __construct(private readonly SubscriptionService $subscriptions) {}
 
     /**
      * Validate and create a newly registered user.
@@ -35,6 +39,12 @@ class CreateNewUser implements CreatesNewUsers
             $user->assignRole('user');
 
             $user->careerProfile()->create([]);
+
+            $this->subscriptions->subscribe(
+                $user,
+                $this->subscriptions->defaultPlan(),
+                BillingCycle::Monthly->value,
+            );
 
             return $user;
         });

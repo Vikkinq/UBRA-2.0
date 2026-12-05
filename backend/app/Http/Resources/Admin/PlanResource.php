@@ -42,7 +42,7 @@ class PlanResource extends JsonResource
         }, []);
 
         return [
-            'id' => $this->id,
+            'ulid' => $this->ulid,
             'plan_code' => $this->plan_code,
             'name' => $this->name,
             'slug' => $this->slug,

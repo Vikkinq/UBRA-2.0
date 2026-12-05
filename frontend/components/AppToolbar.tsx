@@ -38,6 +38,7 @@ const PLURAL_NOUNS: Record<string, string> = {
   "job source": "job sources",
   status: "statuses",
   application: "applications",
+  subscription: "subscriptions",
 };
 
 function formatRecordLabel(total: number, noun: string) {
