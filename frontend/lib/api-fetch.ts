@@ -19,6 +19,10 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
   const data = await response.json();
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login") {
+      window.location.href = "/login";
+    }
+
     const error = new Error(data.message || `API error: ${response.status}`);
 
     (error as any).status = response.status;

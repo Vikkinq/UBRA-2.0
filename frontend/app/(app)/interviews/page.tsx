@@ -6,10 +6,18 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Eye, Plus, RotateCcw } from "lucide-react";
 
 import { AppHeader } from "@/components/AppHeader";
+import { AppPagination } from "@/components/AppPagination";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormModal } from "@/components/FormModal";
 import { emptyInterviewFormValues, InterviewFormFields, type InterviewFormValues } from "@/components/app/interviews/InterviewFormFields";
-import { getInterviewSummaryFields } from "@/components/app/interviews/InterviewConfirm";
+import {
+  getInterviewDraftItemName,
+  getInterviewFormChanges,
+  getInterviewFormSummaryFields,
+  getInterviewSummaryFields,
+} from "@/components/app/interviews/InterviewConfirm";
+import { ConfirmCreateModal } from "@/components/modals/ConfirmCreateModal";
+import { ConfirmUpdateModal } from "@/components/modals/ConfirmUpdateModal";
 import { InterviewQuickView } from "@/components/app/interviews/InterviewQuickView";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
@@ -102,6 +110,9 @@ function InterviewsPageContent() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [restoreQuickViewAfterDelete, setRestoreQuickViewAfterDelete] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [editBaseline, setEditBaseline] = useState<InterviewFormValues | null>(null);
 
   function updateDateParam(date: string | null) {
     const params = new URLSearchParams(searchParams.toString());
@@ -213,17 +224,23 @@ function InterviewsPageContent() {
     setListPage(1);
   }
 
+  const isEditMode = editingInterviewId !== null;
+  const interviewFormChanges =
+    isEditMode && editBaseline ? getInterviewFormChanges(editBaseline, formValues, applications) : { changes: [], unchanged: [] };
+
   function openCreateModal() {
     const defaultDate = selectedDate ?? "";
     setFormValues({ ...emptyInterviewFormValues, jobApplicationId: applications[0] ? String(applications[0].id) : "", date: defaultDate });
     setFormError(null);
+    setEditBaseline(null);
+    setConfirmError(null);
     setEditingInterviewId(null);
     setIsModalOpen(true);
   }
 
   function openEditModal(interview: JobInterview) {
     const scheduled = getLocalDateTimeInputs(interview.scheduled_at);
-    setFormValues({
+    const baseline: InterviewFormValues = {
       jobApplicationId: String(interview.job_application_id),
       interviewType: interview.interview_type ?? "",
       roundName: interview.round_name ?? "",
@@ -235,18 +252,34 @@ function InterviewsPageContent() {
       interviewerName: interview.interviewer_name ?? "",
       notes: interview.notes ?? "",
       outcome: interview.outcome ?? "",
-    });
+    };
+    setFormValues(baseline);
+    setEditBaseline(baseline);
     setEditingInterviewId(interview.id);
     setQuickViewId(null);
     setFormError(null);
+    setConfirmError(null);
     setIsModalOpen(true);
   }
 
   function handleModalOpenChange(open: boolean) {
     setIsModalOpen(open);
-    if (!open && editingInterviewId !== null) {
+    if (!open && !isConfirmOpen && editingInterviewId !== null) {
       setQuickViewId(editingInterviewId);
       setEditingInterviewId(null);
+      setEditBaseline(null);
+    }
+    if (!open && !isConfirmOpen) {
+      setEditBaseline(null);
+    }
+  }
+
+  function handleConfirmOpenChange(open: boolean) {
+    if (isSubmitting) return;
+    setIsConfirmOpen(open);
+    if (!open) {
+      setConfirmError(null);
+      setIsModalOpen(true);
     }
   }
 
@@ -283,7 +316,7 @@ function InterviewsPageContent() {
     }
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleFormSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
@@ -292,11 +325,25 @@ function InterviewsPageContent() {
       return;
     }
 
+    if (isEditMode && editBaseline) {
+      const { changes } = getInterviewFormChanges(editBaseline, formValues, applications);
+      if (changes.length === 0) {
+        notify.info("No changes", { description: "Update one or more fields before saving." });
+        return;
+      }
+    }
+
+    setConfirmError(null);
+    setIsModalOpen(false);
+    setIsConfirmOpen(true);
+  }
+
+  async function handleConfirmSave() {
     setIsSubmitting(true);
+    setConfirmError(null);
     const application = applications.find((item) => String(item.id) === formValues.jobApplicationId);
 
     try {
-      // Keep the selected wall-clock time intact. Laravel's datetime cast parses this in app timezone.
       const scheduledAt = formValues.date && formValues.time ? `${formValues.date} ${formValues.time}:00` : null;
       const payload = {
         interview_type: formValues.interviewType.trim() || null,
@@ -316,6 +363,8 @@ function InterviewsPageContent() {
         const saved: JobInterview = response.data?.data ?? response.data;
         setInterviews((rows) => rows.map((interview) => (interview.id === interviewId ? saved : interview)));
         setEditingInterviewId(null);
+        setEditBaseline(null);
+        setIsConfirmOpen(false);
         setIsModalOpen(false);
         setQuickViewId(interviewId);
         notify.edit("Interview Updated", {
@@ -327,6 +376,7 @@ function InterviewsPageContent() {
           ...payload,
           job_application_id: Number(formValues.jobApplicationId),
         });
+        setIsConfirmOpen(false);
         setIsModalOpen(false);
         setListPage(1);
         notify.create("Interview Added", {
@@ -337,7 +387,7 @@ function InterviewsPageContent() {
 
       setRefreshKey((key) => key + 1);
     } catch (err) {
-      setFormError(getApiErrorMessage(err));
+      setConfirmError(getApiErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -558,24 +608,13 @@ function InterviewsPageContent() {
               )}
             </div>
           )}
-          {!loading && listMeta && listMeta.lastPage > 1 && (
-            <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
-              <p className="text-xs text-muted-foreground">
-                Showing {listMeta.from ?? 0}–{listMeta.to ?? 0} of {listMeta.total}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" disabled={listPage <= 1} onClick={() => setListPage((page) => page - 1)}>
-                  Previous
-                </Button>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {listMeta.currentPage} / {listMeta.lastPage}
-                </span>
-                <Button variant="outline" size="sm" disabled={listPage >= listMeta.lastPage} onClick={() => setListPage((page) => page + 1)}>
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
+          <AppPagination
+            meta={listMeta}
+            onPageChange={setListPage}
+            noun="interview"
+            loading={loading}
+            className="bg-transparent"
+          />
         </section>
       </div>
 
@@ -587,7 +626,7 @@ function InterviewsPageContent() {
           editingInterviewId !== null ? "Update the schedule and details for this interview." : "Add the schedule and details for an application interview."
         }
         submitLabel={editingInterviewId !== null ? "Save changes" : "Save interview"}
-        onSubmit={handleSubmit}
+        onSubmit={handleFormSubmit}
         isSubmitting={isSubmitting}
         className="max-h-[90svh] overflow-y-auto"
       >
@@ -601,6 +640,32 @@ function InterviewsPageContent() {
       </FormModal>
 
       <InterviewQuickView interview={quickViewInterview} onClose={() => setQuickViewId(null)} onEdit={openEditModal} onDelete={openDeleteDialog} />
+
+      {isEditMode ? (
+        <ConfirmUpdateModal
+          open={isConfirmOpen}
+          onOpenChange={handleConfirmOpenChange}
+          entity="Interview"
+          itemName={getInterviewDraftItemName(formValues, applications) ?? undefined}
+          changes={interviewFormChanges.changes}
+          unchanged={interviewFormChanges.unchanged}
+          onConfirm={handleConfirmSave}
+          isLoading={isSubmitting}
+          error={confirmError}
+        />
+      ) : (
+        <ConfirmCreateModal
+          open={isConfirmOpen}
+          onOpenChange={handleConfirmOpenChange}
+          entity="Interview"
+          itemName={getInterviewDraftItemName(formValues, applications) ?? undefined}
+          fields={getInterviewFormSummaryFields(formValues, applications)}
+          onConfirm={handleConfirmSave}
+          isLoading={isSubmitting}
+          error={confirmError}
+          confirmLabel="Save interview"
+        />
+      )}
 
       {deleteTarget && (
         <ConfirmDialog

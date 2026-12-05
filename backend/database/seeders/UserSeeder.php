@@ -2,14 +2,12 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-
 use App\Models\User;
 use App\Services\ReferenceCodeService;
-
+use Carbon\Carbon;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Carbon\Carbon;
 
 class UserSeeder extends Seeder
 {
@@ -18,25 +16,24 @@ class UserSeeder extends Seeder
      */
     public function run(ReferenceCodeService $referenceCodeService): void
     {
-        //
-        $password = "password";
+        $password = 'password';
 
         $users = [
             [
                 'name' => 'Super Admin',
                 'email' => 'admin@gmail.com',
-                'role' => 'Super Admin',
+                'role' => 'super_admin',
             ],
             [
                 'name' => 'Symon',
                 'email' => 'symon@gmail.com',
-                'role' => 'User',
+                'role' => 'user',
             ],
             [
                 'name' => 'Dragon',
                 'email' => 'dragon@gmail.com',
-                'role' => 'User',
-            ]
+                'role' => 'user',
+            ],
         ];
 
         foreach ($users as $userData) {
@@ -45,18 +42,20 @@ class UserSeeder extends Seeder
                 $user->name = $userData['name'];
                 $user->password = Hash::make($password);
                 $user->email_verified_at = Carbon::now();
-                $user->role = $userData['role'];
+
+                $isSuperAdmin = $userData['role'] === 'super_admin';
 
                 if (blank($user->user_code)) {
-                    $isAdmin = $userData['role'] === 'Super Admin';
-                    $prefix = $isAdmin ? 'ADMIN' : 'USER';
-                    $entity = $isAdmin ? 'admin' : 'user';
+                    $prefix = $isSuperAdmin ? 'ADMIN' : 'USER';
+                    $entity = $isSuperAdmin ? 'admin' : 'user';
                     $user->user_code = $referenceCodeService->next($entity, $prefix);
                 }
 
                 $user->save();
 
-                if ($user->role === 'User') {
+                $user->syncRoles([$userData['role']]);
+
+                if ($userData['role'] === 'user') {
                     $user->careerProfile()->firstOrCreate();
                 }
             });

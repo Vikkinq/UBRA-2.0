@@ -13,7 +13,8 @@ class AuthenticationService
             'user_code' => $user->user_code,
             'name' => $user->name,
             'email' => $user->email,
-            'role' => $user->role,
+            'roles' => $user->getRoleNames()->values()->all(),
+            'permissions' => $user->getAllPermissions()->pluck('name')->values()->all(),
             'redirect_path' => $this->redirectPathFor($user),
             'career_profile' => $user->careerProfile,
         ];

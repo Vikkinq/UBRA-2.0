@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CalendarClock, Clock3, MapPin, Pencil, Trash2, UserRound, Video } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { QuickView, QuickViewFact, QuickViewFacts, QuickViewSection } from "@/components/QuickView";
+import { AppDrawer, AppDrawerFact, AppDrawerFacts, AppDrawerSection } from "@/components/AppDrawer";
 import { formatDate, formatTime, getCompanyDisplayName } from "@/lib/format";
 import type { JobInterview } from "@/lib/types/job-interviews";
 
@@ -29,7 +29,7 @@ export function InterviewQuickView({ interview, onClose, onEdit, onDelete }: Int
   const scheduledAt = data.scheduled_at;
 
   return (
-    <QuickView
+    <AppDrawer
       open={interview !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -55,24 +55,24 @@ export function InterviewQuickView({ interview, onClose, onEdit, onDelete }: Int
       }
     >
       <div className="space-y-6">
-        <QuickViewFacts>
-          <QuickViewFact icon={CalendarClock} label="Scheduled">
+        <AppDrawerFacts>
+          <AppDrawerFact icon={CalendarClock} label="Scheduled">
             {formatDate(scheduledAt, "No date set")}
             {scheduledAt && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{formatTime(scheduledAt)}</span>}
-          </QuickViewFact>
-          <QuickViewFact icon={Clock3} label="Duration">
+          </AppDrawerFact>
+          <AppDrawerFact icon={Clock3} label="Duration">
             {data.duration ? `${data.duration} minutes` : "—"}
-          </QuickViewFact>
-          <QuickViewFact icon={UserRound} label="Interviewer">
+          </AppDrawerFact>
+          <AppDrawerFact icon={UserRound} label="Interviewer">
             {data.interviewer_name || "—"}
-          </QuickViewFact>
-          <QuickViewFact icon={Video} label="Interview type">
+          </AppDrawerFact>
+          <AppDrawerFact icon={Video} label="Interview type">
             {data.interview_type || "—"}
-          </QuickViewFact>
-        </QuickViewFacts>
+          </AppDrawerFact>
+        </AppDrawerFacts>
 
         {(data.location || data.meeting_url) && (
-          <QuickViewSection title="Location">
+          <AppDrawerSection title="Location">
             <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
               {data.location && (
                 <p className="flex items-start gap-2">
@@ -92,23 +92,23 @@ export function InterviewQuickView({ interview, onClose, onEdit, onDelete }: Int
                 </a>
               )}
             </div>
-          </QuickViewSection>
+          </AppDrawerSection>
         )}
 
-        <QuickViewSection title="Notes">
+        <AppDrawerSection title="Notes">
           {data.notes ? (
             <p className="whitespace-pre-wrap rounded-lg bg-muted/40 p-3 text-sm leading-relaxed text-foreground">{data.notes}</p>
           ) : (
             <p className="text-sm text-muted-foreground">No notes for this interview.</p>
           )}
-        </QuickViewSection>
+        </AppDrawerSection>
 
         {data.outcome && (
-          <QuickViewSection title="Outcome">
+          <AppDrawerSection title="Outcome">
             <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm">{data.outcome}</p>
-          </QuickViewSection>
+          </AppDrawerSection>
         )}
       </div>
-    </QuickView>
+    </AppDrawer>
   );
 }

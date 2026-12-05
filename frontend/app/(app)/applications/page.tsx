@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search, SlidersHorizontal, Plus, Inbox, ChevronLeft, ChevronRight, Eye, Pencil, Trash2 } from "lucide-react";
+import { Plus, Inbox, Eye, Pencil, Trash2 } from "lucide-react";
 
 import { AppHeader } from "@/components/AppHeader";
-import { Input } from "@/components/ui/input";
+import { AppPagination } from "@/components/AppPagination";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { JobApplication, PaginationMeta } from "@/lib/types/job-applications";
@@ -17,8 +17,23 @@ import { ApplicationFormFields, emptyApplicationFormValues, type ApplicationForm
 import { ApplicationQuickView } from "@/components/app/applications/ApplicationQuickView";
 import { StatusSelect } from "@/components/StatusSelect";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { getApplicationItemName, getApplicationSummaryFields } from "@/components/app/applications/ApplicationConfirm";
+import { ConfirmCreateModal } from "@/components/modals/ConfirmCreateModal";
+import { ConfirmUpdateModal } from "@/components/modals/ConfirmUpdateModal";
+import {
+  getApplicationDraftItemName,
+  getApplicationFormChanges,
+  getApplicationFormSummaryFields,
+  getApplicationItemName,
+  getApplicationSummaryFields,
+  type ApplicationConfirmContext,
+} from "@/components/app/applications/ApplicationConfirm";
 import type { FilterOption, CompanyOption } from "@/lib/types/job-applications";
+import { AppToolbar } from "@/components/AppToolbar";
+import {
+  applicationFiltersToSearchParams,
+  buildApplicationFilterFields,
+  emptyApplicationListFilters,
+} from "@/lib/application-list-filters";
 
 export default function ApplicationsPage() {
   const [applications, setApplications] = useState<JobApplication[]>([]);
@@ -26,6 +41,7 @@ export default function ApplicationsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [appliedFilters, setAppliedFilters] = useState(emptyApplicationListFilters);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +72,11 @@ export default function ApplicationsPage() {
   // and reject further changes while saving.
   const [savingStatusIds, setSavingStatusIds] = useState<Set<number>>(new Set());
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  /** Form values when edit started — used to build before/after on update confirm. */
+  const [editBaseline, setEditBaseline] = useState<ApplicationFormValues | null>(null);
 
   // QuickView: we only store the id; the application itself is derived from the loaded list.
   const [quickViewId, setQuickViewId] = useState<number | null>(null);
@@ -116,16 +137,33 @@ export default function ApplicationsPage() {
     };
   }
 
+  const confirmContext: ApplicationConfirmContext = {
+    statusOptions,
+    employmentTypeOptions,
+    sourceOptions,
+    companyOptions,
+    industryOptions,
+  };
+
+  const isEditMode = editingId !== null;
+  const applicationFormChanges =
+    isEditMode && editBaseline ? getApplicationFormChanges(editBaseline, formValues, confirmContext) : { changes: [], unchanged: [] };
+
   function openCreateModal() {
     setEditingId(null);
+    setEditBaseline(null);
     setFormValues(emptyApplicationFormValues);
+    setConfirmError(null);
     setIsModalOpen(true);
   }
 
   function openEditModal(application: JobApplication, fromQuickView = false) {
+    const baseline = buildFormValues(application);
     setEditingId(application.id);
+    setEditBaseline(baseline);
     setReturnToQuickView(fromQuickView);
-    setFormValues(buildFormValues(application));
+    setFormValues(baseline);
+    setConfirmError(null);
     setQuickViewId(null); // the drawer closes while the modal is open
     setIsModalOpen(true);
   }
@@ -135,10 +173,25 @@ export default function ApplicationsPage() {
   function handleModalOpenChange(open: boolean) {
     setIsModalOpen(open);
 
-    if (!open && editingId !== null) {
+    if (!open && !isConfirmOpen && editingId !== null) {
       if (returnToQuickView) setQuickViewId(editingId);
       setEditingId(null);
+      setEditBaseline(null);
       setReturnToQuickView(false);
+    }
+
+    if (!open && !isConfirmOpen) {
+      setEditBaseline(null);
+    }
+  }
+
+  function handleConfirmOpenChange(open: boolean) {
+    if (isSubmitting) return;
+    setIsConfirmOpen(open);
+
+    if (!open) {
+      setConfirmError(null);
+      setIsModalOpen(true);
     }
   }
 
@@ -232,35 +285,44 @@ export default function ApplicationsPage() {
     }
   }
 
-  // Name for the toast when a save fails: built from what's in the form,
-  // since there is no saved record to read it from.
-  function getDraftName(values: ApplicationFormValues): string | null {
-    const title = values.jobTitle.trim();
-    if (!title) return null;
+  /** Step 1: validate the form, then open the create/update confirmation modal. */
+  function handleFormSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
-    const company = values.companyMode === "existing" ? companyOptions.find((c) => String(c.id) === values.companyId)?.name : values.companyName.trim();
+    if (isEditMode && editBaseline) {
+      const { changes } = getApplicationFormChanges(editBaseline, formValues, confirmContext);
+      if (changes.length === 0) {
+        notify.info("No changes", { description: "Update one or more fields before saving." });
+        return;
+      }
+    }
 
-    return company ? `${title} at ${company}` : title;
+    setConfirmError(null);
+    setIsModalOpen(false);
+    setIsConfirmOpen(true);
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Step 2: user confirmed — send the API request. */
+  async function handleConfirmSave() {
     setIsSubmitting(true);
+    setConfirmError(null);
 
     const isEdit = editingId !== null;
-    const draftName = getDraftName(formValues) ?? "Your application";
+    const draftName = getApplicationDraftItemName(formValues, confirmContext) ?? "Your application";
 
     try {
       const payload = buildApplicationPayload(formValues);
-
-      // store() / update() return the saved application (or { data } if we move to a Resource).
       const res = isEdit ? await api.put(`/job-applications/${editingId}`, payload) : await api.post("/job-applications", payload);
       const saved: JobApplication | undefined = res.data?.data ?? res.data;
       const itemName = saved?.job_title ? getApplicationItemName(saved) : draftName;
 
-      if (!isEdit) setPage(1); // new items show up on page 1; edits stay on the current page
+      if (!isEdit) setPage(1);
 
-      handleModalOpenChange(false);
+      setIsConfirmOpen(false);
+      setIsModalOpen(false);
+      setEditingId(null);
+      setEditBaseline(null);
+      setReturnToQuickView(false);
       setRefreshKey((k) => k + 1);
 
       if (isEdit) {
@@ -276,11 +338,7 @@ export default function ApplicationsPage() {
       }
     } catch (err) {
       console.error(err);
-      // Interim: shows the first validation error. Per-field errors in the form come later.
-      notify.error(isEdit ? "Update Failed" : "Creation Failed", {
-        itemName: draftName,
-        description: `couldn't be ${isEdit ? "updated" : "added"}. ${getApiErrorMessage(err)}`,
-      });
+      setConfirmError(getApiErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -307,6 +365,8 @@ export default function ApplicationsPage() {
           page: String(page),
           ...(debouncedSearch && { search: debouncedSearch }),
         });
+        const filterParams = applicationFiltersToSearchParams(appliedFilters);
+        filterParams.forEach((value, key) => params.set(key, value));
 
         const { data: res } = await api.get(`/job-applications?${params.toString()}`);
 
@@ -333,37 +393,48 @@ export default function ApplicationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, debouncedSearch, refreshKey]);
+  }, [page, debouncedSearch, appliedFilters, refreshKey]);
 
-  const pages = meta ? Array.from({ length: meta.lastPage }, (_, i) => i + 1) : [];
+  const applicationFilterFields = buildApplicationFilterFields(
+    statusOptions,
+    employmentTypeOptions,
+    sourceOptions,
+    companyOptions,
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <AppHeader title="Job Applications" description="Track and manage every application you've submitted." />
 
-      <div className="overflow-hidden rounded-lg border border-border">
-        {/* Toolbar */}
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-1 items-center gap-2">
-            <div className="relative w-full sm:max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Search applications..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-
-            <Button variant="outline" className="gap-2">
-              <SlidersHorizontal className="size-4" />
-              Filters
-            </Button>
-          </div>
-
+      <AppToolbar
+        searchValue={search}
+        onSearchChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+        searchPlaceholder="Search applications…"
+        filterFields={applicationFilterFields}
+        filterAppliedValues={appliedFilters}
+        onFilterApply={(values) => {
+          setAppliedFilters(values);
+          setPage(1);
+        }}
+        onFilterClear={() => {
+          setAppliedFilters(emptyApplicationListFilters);
+          setPage(1);
+        }}
+        recordCount={meta?.total ?? null}
+        recordCountNoun="application"
+        recordCountLoading={loading}
+        actions={
           <Button className="gap-2" onClick={openCreateModal}>
             <Plus className="size-4" />
             Add Application
           </Button>
-        </div>
+        }
+      />
 
-        <div className="border-t border-border" />
-
+      <div className="overflow-hidden rounded-lg border border-border">
         {error && <div className="px-4 py-3 text-sm text-destructive">{error}</div>}
 
         {loading ? (
@@ -455,44 +526,7 @@ export default function ApplicationsPage() {
           </Table>
         )}
 
-        {/* Pagination */}
-        {!loading && applications.length > 0 && meta && (
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 sm:flex-row">
-            <p className="text-sm text-muted-foreground">
-              Showing {meta.from ?? 0}-{meta.to ?? 0} of {meta.total} applications
-            </p>
-
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                disabled={meta.currentPage <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-
-              {pages.map((p) => (
-                <Button key={p} variant={p === meta.currentPage ? "default" : "outline"} size="icon" className="size-8" onClick={() => setPage(p)}>
-                  {p}
-                </Button>
-              ))}
-
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                disabled={meta.currentPage >= meta.lastPage}
-                onClick={() => setPage((p) => p + 1)}
-                aria-label="Next page"
-              >
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
-          </div>
-        )}
+        <AppPagination meta={meta} onPageChange={setPage} noun="application" loading={loading} />
       </div>
 
       {/* Modal */}
@@ -502,7 +536,7 @@ export default function ApplicationsPage() {
         title={editingId !== null ? "Edit Application" : "Add Application"}
         description={editingId !== null ? "Update the details of this application." : "Track a new job application."}
         submitLabel={editingId !== null ? "Save Changes" : "Save"}
-        onSubmit={handleSubmit}
+        onSubmit={handleFormSubmit}
         isSubmitting={isSubmitting}
       >
         <ApplicationFormFields
@@ -525,6 +559,31 @@ export default function ApplicationsPage() {
         onEdit={(application) => openEditModal(application, true)}
         onDelete={(application) => openDeleteDialog(application, true)}
       />
+
+      {isEditMode ? (
+        <ConfirmUpdateModal
+          open={isConfirmOpen}
+          onOpenChange={handleConfirmOpenChange}
+          entity="Job Application"
+          itemName={getApplicationDraftItemName(formValues, confirmContext) ?? undefined}
+          changes={applicationFormChanges.changes}
+          unchanged={applicationFormChanges.unchanged}
+          onConfirm={handleConfirmSave}
+          isLoading={isSubmitting}
+          error={confirmError}
+        />
+      ) : (
+        <ConfirmCreateModal
+          open={isConfirmOpen}
+          onOpenChange={handleConfirmOpenChange}
+          entity="Job Application"
+          itemName={getApplicationDraftItemName(formValues, confirmContext) ?? undefined}
+          fields={getApplicationFormSummaryFields(formValues, confirmContext)}
+          onConfirm={handleConfirmSave}
+          isLoading={isSubmitting}
+          error={confirmError}
+        />
+      )}
 
       {/* Delete confirmation */}
       {deleteTarget && (

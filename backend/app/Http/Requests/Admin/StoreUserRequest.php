@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Http\Requests\Admin;
+
+use App\Support\UserAccountStatus;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Spatie\Permission\Models\Role;
+
+class StoreUserRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'username' => ['nullable', 'string', 'max:255', 'unique:users,username'],
+            'contact' => ['nullable', 'string', 'max:50'],
+            'role' => ['required', 'string', Rule::exists(Role::class, 'name')],
+            'password' => ['required', 'string', Password::defaults(), 'confirmed'],
+            'status' => ['sometimes', 'string', Rule::in(UserAccountStatus::values())],
+        ];
+    }
+}

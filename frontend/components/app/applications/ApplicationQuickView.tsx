@@ -1,14 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
   Banknote,
   Briefcase,
+  CalendarClock,
   CalendarDays,
   Check,
   Copy,
   ExternalLink,
+  FileText,
   Globe,
+  History,
   Link2,
   MapPin,
   Pencil,
@@ -18,25 +23,22 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { QuickView, QuickViewFact, QuickViewFacts, QuickViewSection, type QuickViewNav } from "@/components/QuickView";
+import { AppDrawer, AppDrawerFact, AppDrawerFacts, AppDrawerSection, type AppDrawerNav } from "@/components/AppDrawer";
+import { api } from "@/lib/api";
+import { getApiErrorMessage } from "@/components/Toast";
 import {
   getCompanyDisplayName,
   formatSalaryRange,
   formatAppliedDate,
   formatRelativeDate,
+  formatDate,
+  formatTime,
   getHostname,
 } from "@/lib/format";
+import { isOffPipelineStatus } from "@/lib/status-colors";
+import type { JobApplicationDetail } from "@/lib/types/job-application-detail";
 import { cn } from "@/lib/utils";
 import type { FilterOption, JobApplication } from "@/lib/types/job-applications";
-
-// Statuses that are outcomes, not steps. Adjust to match your md_application_statuses names.
-const OFF_PIPELINE_STATUSES = ["rejected", "withdrawn", "declined", "ghosted"];
-
-const COMING_SOON_TABS = [
-  { value: "interviews", label: "Interviews", hint: "Schedule and track each interview round for this application." },
-  { value: "documents", label: "Documents", hint: "Keep the resume and cover letter you sent in one place." },
-  { value: "history", label: "History", hint: "See every status change and edit over time." },
-];
 
 function StatusProgress({
   statuses,
@@ -47,10 +49,9 @@ function StatusProgress({
   currentId: number;
   currentName: string;
 }) {
-  const pipeline = statuses.filter((status) => !OFF_PIPELINE_STATUSES.includes((status.label ?? "").toLowerCase()));
+  const pipeline = statuses.filter((status) => !isOffPipelineStatus(status.label ?? ""));
   const currentIndex = pipeline.findIndex((status) => status.value === currentId);
 
-  // Rejected / withdrawn / unknown statuses have no place on the pipeline, so skip the strip.
   if (currentIndex === -1) return null;
 
   return (
@@ -81,20 +82,21 @@ function StatusProgress({
   );
 }
 
-function ComingSoon({ hint }: { hint: string }) {
-  return (
-    <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-6 py-10 text-center">
-      <p className="text-sm font-medium text-foreground">Coming soon</p>
-      <p className="max-w-xs text-sm text-muted-foreground">{hint}</p>
-    </div>
-  );
+function formatFileSize(bytes: number | null) {
+  if (bytes === null || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatHistoryAction(action: string) {
+  return action.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 interface ApplicationQuickViewProps {
-  /** The application to show. Pass null to close the drawer. */
   application: JobApplication | null;
   statusOptions: FilterOption[];
-  nav?: QuickViewNav;
+  nav?: AppDrawerNav;
   onClose: () => void;
   onEdit?: (application: JobApplication) => void;
   onDelete?: (application: JobApplication) => void;
@@ -108,13 +110,51 @@ export function ApplicationQuickView({
   onEdit,
   onDelete,
 }: ApplicationQuickViewProps) {
-  // Keep the last application around so the content doesn't vanish mid close-animation.
   const [lastApplication, setLastApplication] = useState<JobApplication | null>(application);
+  const [detail, setDetail] = useState<JobApplicationDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (application) setLastApplication(application);
   }, [application]);
+
+  const listItem = application ?? lastApplication;
+  const detailId = application?.id ?? null;
+  const statusVersion = application?.status.id;
+
+  useEffect(() => {
+    if (detailId === null) {
+      setDetail(null);
+      setDetailError(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadDetail() {
+      setDetailLoading(true);
+      setDetailError(null);
+      try {
+        const response = await api.get<JobApplicationDetail | { data: JobApplicationDetail }>(
+          `/job-applications/${detailId}`,
+        );
+        const payload = response.data;
+        const loaded = payload && "data" in payload ? payload.data : payload;
+        if (!cancelled) setDetail(loaded);
+      } catch (err) {
+        if (!cancelled) setDetailError(getApiErrorMessage(err));
+      } finally {
+        if (!cancelled) setDetailLoading(false);
+      }
+    }
+
+    loadDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [detailId, statusVersion]);
 
   useEffect(() => {
     if (!copied) return;
@@ -122,11 +162,14 @@ export function ApplicationQuickView({
     return () => clearTimeout(timeout);
   }, [copied]);
 
-  const data = application ?? lastApplication;
-  if (!data) return null;
+  if (!listItem) return null;
 
+  const data = detail ?? listItem;
   const company = getCompanyDisplayName(data);
   const relativeApplied = formatRelativeDate(data.applied_at);
+  const interviews = detail?.interviews ?? [];
+  const documents = detail?.documents ?? [];
+  const history = detail?.history ?? [];
 
   async function copyJobUrl() {
     if (!data?.job_url) return;
@@ -139,7 +182,7 @@ export function ApplicationQuickView({
   }
 
   return (
-    <QuickView
+    <AppDrawer
       open={application !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -163,7 +206,7 @@ export function ApplicationQuickView({
         onEdit || onDelete ? (
           <div className="flex gap-2">
             {onEdit && (
-              <Button className="flex-1 gap-2" onClick={() => onEdit(data)}>
+              <Button className="flex-1 gap-2" onClick={() => onEdit(listItem)}>
                 <Pencil className="size-4" />
                 Edit Application
               </Button>
@@ -172,7 +215,7 @@ export function ApplicationQuickView({
               <Button
                 variant="outline"
                 className="gap-2 text-destructive hover:text-destructive"
-                onClick={() => onDelete(data)}
+                onClick={() => onDelete(listItem)}
               >
                 <Trash2 className="size-4" />
                 Delete
@@ -187,33 +230,37 @@ export function ApplicationQuickView({
           <TabsTrigger value="overview" className="flex-1">
             Overview
           </TabsTrigger>
-          {COMING_SOON_TABS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value} className="flex-1">
-              {tab.label}
-            </TabsTrigger>
-          ))}
+          <TabsTrigger value="interviews" className="flex-1">
+            Interviews
+          </TabsTrigger>
+          <TabsTrigger value="documents" className="flex-1">
+            Documents
+          </TabsTrigger>
+          <TabsTrigger value="history" className="flex-1">
+            History
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-5 space-y-6">
           <StatusProgress statuses={statusOptions} currentId={data.status.id} currentName={data.status.name} />
 
-          <QuickViewFacts>
-            <QuickViewFact icon={CalendarDays} label="Applied">
+          <AppDrawerFacts>
+            <AppDrawerFact icon={CalendarDays} label="Applied">
               {formatAppliedDate(data.applied_at)}
               {relativeApplied && (
                 <span className="block text-xs font-normal text-muted-foreground">{relativeApplied}</span>
               )}
-            </QuickViewFact>
-            <QuickViewFact icon={Banknote} label="Salary">
+            </AppDrawerFact>
+            <AppDrawerFact icon={Banknote} label="Salary">
               {formatSalaryRange(data)}
-            </QuickViewFact>
-            <QuickViewFact icon={Briefcase} label="Employment type">
+            </AppDrawerFact>
+            <AppDrawerFact icon={Briefcase} label="Employment type">
               {data.employment_type?.name ?? "—"}
-            </QuickViewFact>
-            <QuickViewFact icon={Globe} label="Source">
+            </AppDrawerFact>
+            <AppDrawerFact icon={Globe} label="Source">
               {data.source?.name ?? "—"}
-            </QuickViewFact>
-          </QuickViewFacts>
+            </AppDrawerFact>
+          </AppDrawerFacts>
 
           {data.job_url && (
             <div className="flex items-center gap-2 rounded-lg border border-border p-2 pl-3">
@@ -234,7 +281,7 @@ export function ApplicationQuickView({
             </div>
           )}
 
-          <QuickViewSection title="Notes">
+          <AppDrawerSection title="Notes">
             {data.notes ? (
               <p className="whitespace-pre-wrap rounded-lg bg-muted/40 p-3 text-sm leading-relaxed text-foreground">
                 {data.notes}
@@ -244,15 +291,112 @@ export function ApplicationQuickView({
                 No notes yet. You can add some when you edit this application.
               </p>
             )}
-          </QuickViewSection>
+          </AppDrawerSection>
         </TabsContent>
 
-        {COMING_SOON_TABS.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value} className="mt-5">
-            <ComingSoon hint={tab.hint} />
-          </TabsContent>
-        ))}
+        <TabsContent value="interviews" className="mt-5">
+          {detailLoading && !detail ? (
+            <p className="text-sm text-muted-foreground">Loading interviews…</p>
+          ) : detailError ? (
+            <p className="text-sm text-destructive">{detailError}</p>
+          ) : interviews.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No interviews linked yet. Schedule one from the{" "}
+              <Link href="/interviews" className="font-medium text-primary hover:underline">
+                Interviews
+              </Link>{" "}
+              page.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {interviews.map((interview) => (
+                <li key={interview.id} className="rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                  <p className="font-medium text-foreground">
+                    {interview.round_name || interview.interview_type || "Interview"}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
+                    <CalendarClock className="size-3.5" />
+                    {interview.scheduled_at
+                      ? `${formatDate(interview.scheduled_at)} · ${formatTime(interview.scheduled_at)}`
+                      : "Unscheduled"}
+                    {interview.duration ? ` · ${interview.duration} min` : ""}
+                  </p>
+                  {interview.interviewer_name && (
+                    <p className="mt-1 text-muted-foreground">With {interview.interviewer_name}</p>
+                  )}
+                  {interview.location && <p className="mt-1 text-muted-foreground">{interview.location}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="documents" className="mt-5">
+          {detailLoading && !detail ? (
+            <p className="text-sm text-muted-foreground">Loading documents…</p>
+          ) : detailError ? (
+            <p className="text-sm text-destructive">{detailError}</p>
+          ) : documents.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No documents attached to this application yet. Upload support can be added here later.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {documents.map((document) => (
+                <li key={document.id} className="flex items-start gap-3 px-3 py-3 text-sm">
+                  <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{document.file_name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {document.type} · {formatFileSize(document.file_size)}
+                      {document.mime_type ? ` · ${document.mime_type}` : ""}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="history" className="mt-5">
+          {detailLoading && !detail ? (
+            <p className="text-sm text-muted-foreground">Loading history…</p>
+          ) : detailError ? (
+            <p className="text-sm text-destructive">{detailError}</p>
+          ) : history.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No history entries yet. Status changes and updates will show up here.
+            </p>
+          ) : (
+            <ol className="relative space-y-4 border-l border-border pl-4">
+              {history.map((entry) => (
+                <li key={entry.id} className="relative">
+                  <span
+                    className="absolute -left-[1.3rem] top-1 flex size-5 items-center justify-center rounded-full border border-border bg-background"
+                    aria-hidden
+                  >
+                    <History className="size-3 text-muted-foreground" />
+                  </span>
+                  <p className="text-sm font-medium text-foreground">{formatHistoryAction(entry.action)}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {formatDate(entry.changed_at, "—")} · {formatTime(entry.changed_at)}
+                  </p>
+                  {(entry.from_status || entry.to_status) && (
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      {entry.from_status ? <StatusBadge status={entry.from_status.name} /> : <span>—</span>}
+                      <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />
+                      {entry.to_status ? <StatusBadge status={entry.to_status.name} /> : <span>—</span>}
+                    </p>
+                  )}
+                  {entry.note && (
+                    <p className="mt-2 rounded-md bg-muted/40 p-2 text-sm text-muted-foreground">{entry.note}</p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </TabsContent>
       </Tabs>
-    </QuickView>
+    </AppDrawer>
   );
 }

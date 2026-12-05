@@ -9,13 +9,12 @@ import { getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
-/*  QuickView: a generic, reusable right-side drawer.                          */
+/*  AppDrawer — shared right-side drawer for User and Admin pages.            */
 /*                                                                            */
-/*  It knows nothing about job applications. It only provides the chrome:      */
-/*  accent line, prev/next navigation, avatar + title header, scrollable       */
-/*  body, sticky footer, loading skeleton, and keyboard shortcuts.             */
-/*  Each module (applications, companies, ...) builds its own wrapper that     */
-/*  fills the slots. See ApplicationQuickView.tsx for an example.              */
+/*  This component only renders the shell: accent bar, optional prev/next,    */
+/*  header (avatar + title), scrollable body, and sticky footer.              */
+/*  Each feature builds its own wrapper (e.g. ApplicationQuickView) and       */
+/*  passes in the content.                                                    */
 /* -------------------------------------------------------------------------- */
 
 const AVATAR_TINTS = [
@@ -35,7 +34,7 @@ function hashString(value: string) {
   return hash;
 }
 
-export interface QuickViewNav {
+export interface AppDrawerNav {
   /** Zero-based index of the current item in the list being browsed. */
   index: number;
   total: number;
@@ -43,27 +42,27 @@ export interface QuickViewNav {
   onNext: () => void;
 }
 
-export interface QuickViewProps {
+export interface AppDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** Line under the title (company, location, etc.). Renders inside a <p>, so use inline elements like <span> only. */
+  /** Line under the title (company, location, etc.). */
   subtitle?: ReactNode;
-  /** Text used for the avatar initials and tint. Defaults to the title. */
+  /** Used for avatar initials and color. Defaults to `title`. */
   avatarLabel?: string;
-  /** Sits under the subtitle, usually a status badge. */
+  /** Usually a status badge, shown under the subtitle. */
   badge?: ReactNode;
-  /** Tailwind class for the thin line on top of the drawer, e.g. "bg-emerald-500". */
+  /** Thin line on top of the drawer, e.g. `bg-emerald-500`. */
   accentClassName?: string;
   loading?: boolean;
-  /** Enables prev/next buttons and Up/Down arrow keys. */
-  nav?: QuickViewNav;
-  /** Sticky bottom area, usually the primary action. */
+  /** Prev/next controls and arrow-key navigation. */
+  nav?: AppDrawerNav;
+  /** Sticky bottom area (primary actions). */
   footer?: ReactNode;
   children: ReactNode;
 }
 
-export function QuickView({
+export function AppDrawer({
   open,
   onOpenChange,
   title,
@@ -75,11 +74,10 @@ export function QuickView({
   nav,
   footer,
   children,
-}: QuickViewProps) {
+}: AppDrawerProps) {
   const hasPrev = !!nav && nav.index > 0;
   const hasNext = !!nav && nav.index < nav.total - 1;
 
-  // Up / Down arrows browse through items while the drawer is open.
   useEffect(() => {
     if (!open || !nav) return;
 
@@ -107,7 +105,6 @@ export function QuickView({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* To Change the Width of the Drawer or QuickView */}
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 data-[side=right]:sm:max-w-[640px]">
         <div className={cn("h-1 w-full shrink-0", accentClassName ?? "bg-primary")} />
 
@@ -139,7 +136,6 @@ export function QuickView({
           </div>
         )}
 
-        {/* Header */}
         <div className="flex shrink-0 items-start gap-3 border-b border-border px-5 py-4 pr-12">
           {loading ? (
             <>
@@ -172,7 +168,6 @@ export function QuickView({
           )}
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5">
           {loading ? (
             <div className="space-y-4">
@@ -189,18 +184,15 @@ export function QuickView({
           )}
         </div>
 
-        {/* Footer */}
         {footer && <div className="shrink-0 border-t border-border bg-background px-5 py-3">{footer}</div>}
       </SheetContent>
     </Sheet>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Building blocks for QuickView bodies                                       */
-/* -------------------------------------------------------------------------- */
+/* Building blocks for drawer body content */
 
-export function QuickViewSection({
+export function AppDrawerSection({
   title,
   action,
   children,
@@ -222,11 +214,11 @@ export function QuickViewSection({
   );
 }
 
-export function QuickViewFacts({ children, className }: { children: ReactNode; className?: string }) {
+export function AppDrawerFacts({ children, className }: { children: ReactNode; className?: string }) {
   return <dl className={cn("grid grid-cols-2 gap-2", className)}>{children}</dl>;
 }
 
-export function QuickViewFact({
+export function AppDrawerFact({
   icon: Icon,
   label,
   children,

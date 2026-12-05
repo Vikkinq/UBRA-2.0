@@ -2,18 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\JobInterview\JobInterviewStoreRequest;
+use App\Http\Requests\JobInterview\JobInterviewUpdateRequest;
+use App\Models\JobInterview;
+use App\Services\JobInterviewService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
-
-use App\Http\Requests\JobInterview\JobInterviewStoreRequest;
-use App\Http\Requests\JobInterview\JobInterviewUpdateRequest;
-
-use App\Models\JobInterview;
-
-use App\Services\JobInterviewService;
 
 class JobInterviewController extends Controller
 {
@@ -24,6 +21,7 @@ class JobInterviewController extends Controller
 
     public function __construct(private readonly JobInterviewService $interviews)
     {
+        $this->authorizeResource(JobInterview::class, 'jobInterview');
     }
 
     public function index(Request $request): JsonResponse
@@ -36,18 +34,14 @@ class JobInterviewController extends Controller
         ]);
 
         $interviews = JobInterview::query()
-            ->ownedBy($request->user()->id)
-            ->when($filters['scheduledDate'] ?? null, fn (Builder $query, string $date) =>
-                $query->whereBetween('scheduled_at', [
-                    $this->startOfDay($date),
-                    $this->endOfDay($date),
-                ])
+            ->when($filters['scheduledDate'] ?? null, fn (Builder $query, string $date) => $query->whereBetween('scheduled_at', [
+                $this->startOfDay($date),
+                $this->endOfDay($date),
+            ])
             )
-            ->when($filters['scheduledFrom'] ?? null, fn (Builder $query, string $date) =>
-                $query->where('scheduled_at', '>=', $this->startOfDay($date))
+            ->when($filters['scheduledFrom'] ?? null, fn (Builder $query, string $date) => $query->where('scheduled_at', '>=', $this->startOfDay($date))
             )
-            ->when($filters['scheduledTo'] ?? null, fn (Builder $query, string $date) =>
-                $query->where('scheduled_at', '<=', $this->endOfDay($date))
+            ->when($filters['scheduledTo'] ?? null, fn (Builder $query, string $date) => $query->where('scheduled_at', '<=', $this->endOfDay($date))
             )
             ->with(self::RESPONSE_RELATIONS)
             ->orderBy('scheduled_at')
@@ -78,26 +72,16 @@ class JobInterviewController extends Controller
         );
     }
 
-    public function update(JobInterviewUpdateRequest $request, int $id): JsonResponse
+    public function update(JobInterviewUpdateRequest $request, JobInterview $jobInterview): JsonResponse
     {
-        $interview = JobInterview::query()
-            ->ownedBy($request->user()->id)
-            ->whereKey($id)
-            ->firstOrFail();
+        $jobInterview = $this->interviews->update($jobInterview, $request->validated());
 
-        $interview = $this->interviews->update($interview, $request->validated());
-
-        return response()->json($interview->load(self::RESPONSE_RELATIONS));
+        return response()->json($jobInterview->load(self::RESPONSE_RELATIONS));
     }
 
-    public function destroy(Request $request, int $id): Response
+    public function destroy(JobInterview $jobInterview): Response
     {
-        $interview = JobInterview::query()
-            ->ownedBy($request->user()->id)
-            ->whereKey($id)
-            ->firstOrFail();
-
-        $this->interviews->delete($interview);
+        $this->interviews->delete($jobInterview);
 
         return response()->noContent();
     }

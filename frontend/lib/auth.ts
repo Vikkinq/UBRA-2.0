@@ -20,7 +20,8 @@ export type AuthUser = {
   user_code: string;
   name: string;
   email: string;
-  role: string;
+  roles: string[];
+  permissions: string[];
   career_profile: CareerProfile | null;
 };
 

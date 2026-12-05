@@ -1,14 +1,8 @@
 import { getServerUser } from "@/lib/auth";
+import { DashboardView } from "@/components/app/dashboard/DashboardView";
 
 export default async function DashboardPage() {
   const user = await getServerUser();
 
-  return (
-    <div>
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <p className="text-muted-foreground mt-2">
-        Welcome back, {user?.name}. This is where your application stats will go.
-      </p>
-    </div>
-  );
+  return <DashboardView userName={user?.name ?? "there"} />;
 }
