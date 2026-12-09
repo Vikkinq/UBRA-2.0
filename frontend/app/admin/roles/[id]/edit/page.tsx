@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { Shield } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { getRoleFormChanges } from "@/components/admin/roles/RoleConfirm";
 import { RoleForm } from "@/components/admin/roles/RoleForm";
 import { EmptyState } from "@/components/EmptyState";
@@ -92,11 +94,7 @@ export default function AdminRoleEditPage() {
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-muted-foreground">Loading role…</p>;
-  }
-
-  if (notFound || !baseline) {
+  if (!loading && (notFound || !baseline)) {
     return (
       <EmptyState
         icon={Shield}
@@ -111,52 +109,60 @@ export default function AdminRoleEditPage() {
     );
   }
 
-  const { changes, unchanged } = getRoleFormChanges(baseline, values, catalogGroups, {
-    nameLocked,
-    permissionsLocked,
-  });
+  const formChanges = baseline
+    ? getRoleFormChanges(baseline, values, catalogGroups, {
+        nameLocked,
+        permissionsLocked,
+      })
+    : null;
+  const changes = formChanges?.changes ?? [];
 
   return (
-    <div>
-      <AdminPageHeader title="Edit role" description="Update the role name and permission assignments." />
+    <SkeletonReveal
+      loading={loading}
+      skeleton={<SkeletonLoader variant="form" layout="page" />}
+    >
+      <div>
+        <AdminPageHeader title="Edit role" description="Update the role name and permission assignments." />
 
-      <form onSubmit={handleFormSubmit} className="space-y-6">
-        <RoleForm
-          mode="edit"
-          values={values}
-          onChange={setValues}
-          catalogGroups={catalogGroups}
-          nameLocked={nameLocked}
-          permissionsLocked={permissionsLocked}
-          disabled={submitting}
-        />
+        <form onSubmit={handleFormSubmit} className="space-y-6">
+          <RoleForm
+            mode="edit"
+            values={values}
+            onChange={setValues}
+            catalogGroups={catalogGroups}
+            nameLocked={nameLocked}
+            permissionsLocked={permissionsLocked}
+            disabled={submitting}
+          />
 
-        <div className="flex gap-2">
-          <Button type="submit" disabled={submitting || changes.length === 0}>
-            Review changes
-          </Button>
-          <Link href="/admin/roles">
-            <Button type="button" variant="outline" disabled={submitting}>
-              Cancel
+          <div className="flex gap-2">
+            <Button type="submit" disabled={submitting || changes.length === 0}>
+              Review changes
             </Button>
-          </Link>
-        </div>
-      </form>
+            <Link href="/admin/roles">
+              <Button type="button" variant="outline" disabled={submitting}>
+                Cancel
+              </Button>
+            </Link>
+          </div>
+        </form>
 
-      <ConfirmUpdateModal
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!submitting) setConfirmOpen(open);
-        }}
-        entity="role"
-        itemName={formatAdminRole(values.name)}
-        changes={changes}
-        unchanged={unchanged}
-        onConfirm={handleConfirmUpdate}
-        isLoading={submitting}
-        error={confirmError}
-        description={changes.length === 0 ? "No changes to save." : undefined}
-      />
-    </div>
+        <ConfirmUpdateModal
+          open={confirmOpen}
+          onOpenChange={(open) => {
+            if (!submitting) setConfirmOpen(open);
+          }}
+          entity="role"
+          itemName={formatAdminRole(values.name)}
+          changes={changes}
+          unchanged={formChanges?.unchanged ?? []}
+          onConfirm={handleConfirmUpdate}
+          isLoading={submitting}
+          error={confirmError}
+          description={changes.length === 0 ? "No changes to save." : undefined}
+        />
+      </div>
+    </SkeletonReveal>
   );
 }

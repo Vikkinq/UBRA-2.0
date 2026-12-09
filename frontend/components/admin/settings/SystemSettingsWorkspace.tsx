@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Settings } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { getSettingsConfirmChanges } from "@/components/admin/settings/get-settings-confirm-changes";
 import { SettingsChangesBar } from "@/components/admin/settings/SettingsChangesBar";
 import { SettingsPanelSkeleton } from "@/components/admin/settings/SettingsPanelSkeleton";
@@ -156,16 +158,7 @@ export function SystemSettingsWorkspace() {
   const confirmChanges = getSettingsConfirmChanges(baseline, draft, changedSettings);
   const tabConfig = getSettingsTabConfig(activeTab);
 
-  if (loading) {
-    return (
-      <div>
-        <AdminPageHeader title="System Settings" description="Global configuration for the UBRA platform." />
-        <SettingsPanelSkeleton />
-      </div>
-    );
-  }
-
-  if (loadError) {
+  if (!loading && loadError) {
     return (
       <div>
         <AdminPageHeader title="System Settings" description="Global configuration for the UBRA platform." />
@@ -175,34 +168,54 @@ export function SystemSettingsWorkspace() {
   }
 
   return (
-    <div className={cn(isDirty && "pb-24")}>
-      <AdminPageHeader title="System Settings" description="Global configuration for the UBRA platform." />
+    <>
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<SkeletonLoader variant="settings" layout="page" />}
+      >
+        <div className={cn(isDirty && "pb-24")}>
+          <AdminPageHeader title="System Settings" description="Global configuration for the UBRA platform." />
 
-      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <SettingsTabs activeTab={activeTab} onTabChange={handleTabChange} />
+          <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+            <SettingsTabs activeTab={activeTab} onTabChange={handleTabChange} />
 
-        <div className="min-w-0">
-          {mountedTabs.general && (
-            <div className={cn(activeTab !== "general" && "hidden")}>
-              <GeneralSettingsPanel
-                settings={generalSettings}
-                onChange={(id, value) => updateDraftValue(id, value)}
-                disabled={!canUpdate}
-              />
+            <div className="min-w-0">
+              {mountedTabs.general && (
+                <div className={cn(activeTab !== "general" && "hidden")}>
+                  <GeneralSettingsPanel
+                    settings={generalSettings}
+                    onChange={(id, value) => updateDraftValue(id, value)}
+                    disabled={!canUpdate}
+                  />
+                </div>
+              )}
+
+              {mountedTabs["document-number"] && (
+                <div className={cn(activeTab !== "document-number" && "hidden")}>
+                  <DocumentNumberSettingsPanel
+                    settings={documentSettings}
+                    onChange={(id, scheme) => updateDraftValue(id, scheme)}
+                    disabled={!canUpdate}
+                  />
+                </div>
+              )}
             </div>
-          )}
+          </div>
 
-          {mountedTabs["document-number"] && (
-            <div className={cn(activeTab !== "document-number" && "hidden")}>
-              <DocumentNumberSettingsPanel
-                settings={documentSettings}
-                onChange={(id, scheme) => updateDraftValue(id, scheme)}
-                disabled={!canUpdate}
-              />
-            </div>
-          )}
+          <ConfirmUpdateModal
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
+            entity={tabConfig.label}
+            description="Review the settings below before applying them."
+            changes={confirmChanges}
+            onConfirm={handleConfirmSave}
+            isLoading={saving}
+            error={confirmError}
+            confirmLabel="Confirm and save"
+            cancelLabel="Back to editing"
+          />
         </div>
-      </div>
+      </SkeletonReveal>
 
       <SettingsChangesBar
         visible={isDirty && canUpdate}
@@ -211,19 +224,6 @@ export function SystemSettingsWorkspace() {
         onDiscard={handleDiscard}
         onSave={handleRequestSave}
       />
-
-      <ConfirmUpdateModal
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        entity={tabConfig.label}
-        description="Review the settings below before applying them."
-        changes={confirmChanges}
-        onConfirm={handleConfirmSave}
-        isLoading={saving}
-        error={confirmError}
-        confirmLabel="Confirm and save"
-        cancelLabel="Back to editing"
-      />
-    </div>
+    </>
   );
 }

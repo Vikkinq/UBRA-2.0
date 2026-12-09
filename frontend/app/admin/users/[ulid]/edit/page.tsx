@@ -6,6 +6,8 @@ import Link from "next/link";
 import { Users } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { getUserFormChanges } from "@/components/admin/users/UserConfirm";
 import { UserForm } from "@/components/admin/users/UserForm";
 import { EmptyState } from "@/components/EmptyState";
@@ -109,11 +111,7 @@ export default function AdminUserEditPage() {
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-muted-foreground">Loading user…</p>;
-  }
-
-  if (notFound || !baseline) {
+  if (!loading && (notFound || !baseline)) {
     return (
       <EmptyState
         icon={Users}
@@ -128,13 +126,17 @@ export default function AdminUserEditPage() {
     );
   }
 
-  const { changes, unchanged } = getUserFormChanges(baseline, values, planOptions);
+  const formChanges = baseline ? getUserFormChanges(baseline, values, planOptions) : null;
 
   return (
-    <div>
-      <AdminPageHeader title="Edit user" description="Update profile, role, status, and subscription." />
+    <SkeletonReveal
+      loading={loading}
+      skeleton={<SkeletonLoader variant="form" layout="page" />}
+    >
+      <div>
+        <AdminPageHeader title="Edit user" description="Update profile, role, status, and subscription." />
 
-      <form onSubmit={handleFormSubmit} className="space-y-6">
+        <form onSubmit={handleFormSubmit} className="space-y-6">
         <UserForm
           mode="edit"
           values={values}
@@ -156,19 +158,20 @@ export default function AdminUserEditPage() {
         </div>
       </form>
 
-      <ConfirmUpdateModal
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!submitting) setConfirmOpen(open);
-        }}
-        entity="user"
-        itemName={values.name}
-        changes={changes}
-        unchanged={unchanged}
-        onConfirm={handleConfirmUpdate}
-        isLoading={submitting}
-        error={confirmError}
-      />
-    </div>
+        <ConfirmUpdateModal
+          open={confirmOpen}
+          onOpenChange={(open) => {
+            if (!submitting) setConfirmOpen(open);
+          }}
+          entity="user"
+          itemName={values.name}
+          changes={formChanges?.changes ?? []}
+          unchanged={formChanges?.unchanged ?? []}
+          onConfirm={handleConfirmUpdate}
+          isLoading={submitting}
+          error={confirmError}
+        />
+      </div>
+    </SkeletonReveal>
   );
 }

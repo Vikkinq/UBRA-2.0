@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Eye, Inbox, Pencil, Plus, RotateCcw, Trash2, UserX } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { UserQuickView } from "@/components/admin/users/UserQuickView";
 import { AppPagination } from "@/components/AppPagination";
 import { AppToolbar } from "@/components/AppToolbar";
@@ -289,26 +291,24 @@ export default function AdminUsersPage() {
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Joined</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<SkeletonLoader variant="table" layout="content" tableColumns={6} />}
+      >
+        <div className="rounded-xl border border-border">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
-                  Loading users…
-                </TableCell>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Joined</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
-            ) : users.length === 0 ? (
+            </TableHeader>
+            <TableBody>
+              {users.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="h-32">
                   <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -420,11 +420,12 @@ export default function AdminUsersPage() {
                   </TableCell>
                 </TableRow>
               ))
-            )}
-          </TableBody>
-        </Table>
-        <AppPagination meta={meta} onPageChange={setPage} noun="user" loading={loading} />
-      </div>
+              )}
+            </TableBody>
+          </Table>
+          <AppPagination meta={meta} onPageChange={setPage} noun="user" loading={false} />
+        </div>
+      </SkeletonReveal>
 
       <UserQuickView userUlid={quickViewId} onClose={() => setQuickViewId(null)} actor={actor} />
 

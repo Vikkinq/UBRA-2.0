@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { Puzzle } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { getFeatureFormChanges } from "@/components/admin/features/FeatureConfirm";
 import { FeatureForm } from "@/components/admin/features/FeatureForm";
 import { EmptyState } from "@/components/EmptyState";
@@ -79,11 +81,7 @@ export default function AdminFeatureEditPage() {
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-muted-foreground">Loading feature…</p>;
-  }
-
-  if (notFound || !baseline) {
+  if (!loading && (notFound || !baseline)) {
     return (
       <EmptyState
         icon={Puzzle}
@@ -98,39 +96,45 @@ export default function AdminFeatureEditPage() {
     );
   }
 
-  const { changes, unchanged } = getFeatureFormChanges(baseline, values);
+  const formChanges = baseline ? getFeatureFormChanges(baseline, values) : null;
+  const changes = formChanges?.changes ?? [];
 
   return (
-    <div>
-      <AdminPageHeader title="Edit feature" description="Update catalog metadata and limits behavior." />
+    <SkeletonReveal
+      loading={loading}
+      skeleton={<SkeletonLoader variant="form" layout="page" />}
+    >
+      <div>
+        <AdminPageHeader title="Edit feature" description="Update catalog metadata and limits behavior." />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <FeatureForm values={values} onChange={setValues} disabled={submitting} />
-        <div className="flex gap-2">
-          <Button type="submit" disabled={submitting || changes.length === 0}>
-            Review changes
-          </Button>
-          <Link href="/admin/features">
-            <Button type="button" variant="outline" disabled={submitting}>
-              Cancel
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <FeatureForm values={values} onChange={setValues} disabled={submitting} />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={submitting || changes.length === 0}>
+              Review changes
             </Button>
-          </Link>
-        </div>
-      </form>
+            <Link href="/admin/features">
+              <Button type="button" variant="outline" disabled={submitting}>
+                Cancel
+              </Button>
+            </Link>
+          </div>
+        </form>
 
-      <ConfirmUpdateModal
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!submitting) setConfirmOpen(open);
-        }}
-        entity="feature"
-        itemName={values.name}
-        changes={changes}
-        unchanged={unchanged}
-        onConfirm={handleConfirm}
-        isLoading={submitting}
-        error={confirmError}
-      />
-    </div>
+        <ConfirmUpdateModal
+          open={confirmOpen}
+          onOpenChange={(open) => {
+            if (!submitting) setConfirmOpen(open);
+          }}
+          entity="feature"
+          itemName={values.name}
+          changes={changes}
+          unchanged={formChanges?.unchanged ?? []}
+          onConfirm={handleConfirm}
+          isLoading={submitting}
+          error={confirmError}
+        />
+      </div>
+    </SkeletonReveal>
   );
 }

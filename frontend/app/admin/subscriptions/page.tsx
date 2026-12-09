@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Eye, Inbox, Pencil } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { AppPagination } from "@/components/AppPagination";
 import { AppToolbar } from "@/components/AppToolbar";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -148,29 +150,33 @@ export default function AdminSubscriptionsPage() {
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>User</TableHead>
-              <TableHead>Plan</TableHead>
-              <TableHead>Frequency</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Period start</TableHead>
-              <TableHead>Period end</TableHead>
-              <TableHead>Status</TableHead>
-              {showActions ? <TableHead className="text-right">Actions</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={
+          <SkeletonLoader
+            variant="table"
+            layout="content"
+            tableColumns={showActions ? 9 : 8}
+          />
+        }
+      >
+        <div className="rounded-xl border border-border">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={showActions ? 9 : 8} className="h-32 text-center text-muted-foreground">
-                  Loading subscriptions…
-                </TableCell>
+                <TableHead>Code</TableHead>
+                <TableHead>User</TableHead>
+                <TableHead>Plan</TableHead>
+                <TableHead>Frequency</TableHead>
+                <TableHead>Amount</TableHead>
+                <TableHead>Period start</TableHead>
+                <TableHead>Period end</TableHead>
+                <TableHead>Status</TableHead>
+                {showActions ? <TableHead className="text-right">Actions</TableHead> : null}
               </TableRow>
-            ) : rows.length === 0 ? (
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={showActions ? 9 : 8} className="h-32">
                   <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -238,10 +244,11 @@ export default function AdminSubscriptionsPage() {
                 </TableRow>
               ))
             )}
-          </TableBody>
-        </Table>
-        <AppPagination meta={meta} onPageChange={setPage} noun="subscription" loading={loading} />
-      </div>
+            </TableBody>
+          </Table>
+          <AppPagination meta={meta} onPageChange={setPage} noun="subscription" loading={false} />
+        </div>
+      </SkeletonReveal>
     </div>
   );
 }

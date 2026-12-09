@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Inbox, Pencil, Plus, Shield, Trash2 } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { AppPagination } from "@/components/AppPagination";
 import { AppToolbar } from "@/components/AppToolbar";
 import { ConfirmDestructiveModal } from "@/components/modals/ConfirmDestructiveModal";
@@ -120,24 +122,22 @@ export default function AdminRolesPage() {
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Role</TableHead>
-              <TableHead>Permissions</TableHead>
-              <TableHead>Users</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<SkeletonLoader variant="table" layout="content" tableColumns={4} />}
+      >
+        <div className="rounded-xl border border-border">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={4} className="h-32 text-center text-muted-foreground">
-                  Loading roles…
-                </TableCell>
+                <TableHead>Role</TableHead>
+                <TableHead>Permissions</TableHead>
+                <TableHead>Users</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
-            ) : roles.length === 0 ? (
+            </TableHeader>
+            <TableBody>
+              {roles.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={4} className="h-32">
                   <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -208,10 +208,11 @@ export default function AdminRolesPage() {
                 </TableRow>
               ))
             )}
-          </TableBody>
-        </Table>
-        <AppPagination meta={meta} onPageChange={setPage} noun="role" loading={loading} />
-      </div>
+            </TableBody>
+          </Table>
+          <AppPagination meta={meta} onPageChange={setPage} noun="role" loading={false} />
+        </div>
+      </SkeletonReveal>
 
       <ConfirmDestructiveModal
         open={deleteOpen}

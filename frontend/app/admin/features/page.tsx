@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Inbox, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { AppPagination } from "@/components/AppPagination";
 import { AppToolbar } from "@/components/AppToolbar";
 import { ConfirmDestructiveModal } from "@/components/modals/ConfirmDestructiveModal";
@@ -176,28 +178,26 @@ export default function AdminFeaturesPage() {
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Key</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Group</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Quantifiable</TableHead>
-              <TableHead>Price</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<SkeletonLoader variant="table" layout="content" tableColumns={8} />}
+      >
+        <div className="rounded-xl border border-border">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
-                  Loading features…
-                </TableCell>
+                <TableHead>Key</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Group</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Quantifiable</TableHead>
+                <TableHead>Price</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
-            ) : features.length === 0 ? (
+            </TableHeader>
+            <TableBody>
+              {features.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="h-32">
                   <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -255,10 +255,11 @@ export default function AdminFeaturesPage() {
                 </TableRow>
               ))
             )}
-          </TableBody>
-        </Table>
-        <AppPagination meta={meta} onPageChange={setPage} noun="feature" loading={loading} />
-      </div>
+            </TableBody>
+          </Table>
+          <AppPagination meta={meta} onPageChange={setPage} noun="feature" loading={false} />
+        </div>
+      </SkeletonReveal>
 
       <ConfirmDestructiveModal
         open={deleteOpen}

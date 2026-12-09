@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { CreditCard } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import {
   adminPlanToFormValues,
   getPlanFormChanges,
@@ -75,11 +77,7 @@ export default function AdminPlanEditPage() {
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-muted-foreground">Loading plan…</p>;
-  }
-
-  if (notFound || !baseline) {
+  if (!loading && (notFound || !baseline)) {
     return (
       <EmptyState
         icon={CreditCard}
@@ -94,39 +92,45 @@ export default function AdminPlanEditPage() {
     );
   }
 
-  const { changes, unchanged } = getPlanFormChanges(baseline, values);
+  const formChanges = baseline ? getPlanFormChanges(baseline, values) : null;
+  const changes = formChanges?.changes ?? [];
 
   return (
-    <div>
-      <AdminPageHeader title="Edit plan" description="Update pricing and feature limits." />
+    <SkeletonReveal
+      loading={loading}
+      skeleton={<SkeletonLoader variant="form" layout="page" />}
+    >
+      <div>
+        <AdminPageHeader title="Edit plan" description="Update pricing and feature limits." />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <PlanForm values={values} onChange={setValues} featureOptions={featureOptions} disabled={submitting} />
-        <div className="flex gap-2">
-          <Button type="submit" disabled={submitting || changes.length === 0}>
-            Review changes
-          </Button>
-          <Link href="/admin/plans">
-            <Button type="button" variant="outline" disabled={submitting}>
-              Cancel
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <PlanForm values={values} onChange={setValues} featureOptions={featureOptions} disabled={submitting} />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={submitting || changes.length === 0}>
+              Review changes
             </Button>
-          </Link>
-        </div>
-      </form>
+            <Link href="/admin/plans">
+              <Button type="button" variant="outline" disabled={submitting}>
+                Cancel
+              </Button>
+            </Link>
+          </div>
+        </form>
 
-      <ConfirmUpdateModal
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!submitting) setConfirmOpen(open);
-        }}
-        entity="plan"
-        itemName={values.name}
-        changes={changes}
-        unchanged={unchanged}
-        onConfirm={handleConfirm}
-        isLoading={submitting}
-        error={confirmError}
-      />
-    </div>
+        <ConfirmUpdateModal
+          open={confirmOpen}
+          onOpenChange={(open) => {
+            if (!submitting) setConfirmOpen(open);
+          }}
+          entity="plan"
+          itemName={values.name}
+          changes={changes}
+          unchanged={formChanges?.unchanged ?? []}
+          onConfirm={handleConfirm}
+          isLoading={submitting}
+          error={confirmError}
+        />
+      </div>
+    </SkeletonReveal>
   );
 }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { CreditCard, Plus } from "lucide-react";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { PlanCard } from "@/components/admin/plans/PlanCard";
 import { AppToolbar } from "@/components/AppToolbar";
 import { EmptyState } from "@/components/EmptyState";
@@ -177,37 +179,40 @@ export default function AdminPlansPage() {
         </p>
       ) : null}
 
-      {loading ? (
-        <p className="text-sm text-muted-foreground">Loading plans…</p>
-      ) : plans.length === 0 ? (
-        <EmptyState
-          icon={CreditCard}
-          title={trashedOnly ? "No trashed plans" : "No plans yet"}
-          description={
-            trashedOnly
-              ? "Deleted plans will appear here."
-              : "Create your first plan or run the plan seeder."
-          }
-        />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {plans.map((plan) => (
-            <PlanCard
-              key={plan.ulid}
-              plan={plan}
-              trashed={trashedOnly}
-              canUpdate={canUpdate}
-              canDelete={canDelete}
-              onDelete={() => {
-                setDeleteTarget(plan);
-                setDeleteError(null);
-                setDeleteOpen(true);
-              }}
-              onRestore={() => handleRestore(plan)}
-            />
-          ))}
-        </div>
-      )}
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<SkeletonLoader variant="cards" layout="content" />}
+      >
+        {plans.length === 0 ? (
+          <EmptyState
+            icon={CreditCard}
+            title={trashedOnly ? "No trashed plans" : "No plans yet"}
+            description={
+              trashedOnly
+                ? "Deleted plans will appear here."
+                : "Create your first plan or run the plan seeder."
+            }
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {plans.map((plan) => (
+              <PlanCard
+                key={plan.ulid}
+                plan={plan}
+                trashed={trashedOnly}
+                canUpdate={canUpdate}
+                canDelete={canDelete}
+                onDelete={() => {
+                  setDeleteTarget(plan);
+                  setDeleteError(null);
+                  setDeleteOpen(true);
+                }}
+                onRestore={() => handleRestore(plan)}
+              />
+            ))}
+          </div>
+        )}
+      </SkeletonReveal>
 
       <ConfirmDestructiveModal
         open={deleteOpen}

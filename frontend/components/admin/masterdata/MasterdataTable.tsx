@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Inbox, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { MasterdataFormModal } from "@/components/admin/masterdata/MasterdataFormModal";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { AppPagination } from "@/components/AppPagination";
 import { AppToolbar } from "@/components/AppToolbar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -184,24 +186,24 @@ export function MasterdataTable({ type }: MasterdataTableProps) {
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {config.columns.map((column) => (
-                <TableHead key={column.key}>{column.label}</TableHead>
-              ))}
-              {canUpdate || canDelete ? <TableHead className="text-right">Actions</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={
+          <SkeletonLoader variant="table" layout="content" tableColumns={columnCount} />
+        }
+      >
+        <div className="rounded-xl border border-border">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={columnCount} className="h-32 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
+                {config.columns.map((column) => (
+                  <TableHead key={column.key}>{column.label}</TableHead>
+                ))}
+                {canUpdate || canDelete ? <TableHead className="text-right">Actions</TableHead> : null}
               </TableRow>
-            ) : rows.length === 0 ? (
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columnCount} className="h-32">
                   <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -247,10 +249,11 @@ export function MasterdataTable({ type }: MasterdataTableProps) {
                 </TableRow>
               ))
             )}
-          </TableBody>
-        </Table>
-        <AppPagination meta={meta} onPageChange={setPage} noun={config.noun} loading={loading} />
-      </div>
+            </TableBody>
+          </Table>
+          <AppPagination meta={meta} onPageChange={setPage} noun={config.noun} loading={false} />
+        </div>
+      </SkeletonReveal>
 
       <MasterdataFormModal
         open={formOpen}

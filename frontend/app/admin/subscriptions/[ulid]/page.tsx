@@ -7,6 +7,8 @@ import { Inbox, Pencil } from "lucide-react";
 
 import { useAdminBreadcrumbTrail } from "@/components/admin/AdminBreadcrumbContext";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SkeletonLoader } from "@/components/SkeletonLoader";
+import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -110,18 +112,7 @@ export default function AdminSubscriptionShowPage() {
     );
   }
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <AdminPageHeader title="Subscription" description="Loading subscription details…" />
-        <Card>
-          <CardContent className="py-12 text-center text-sm text-muted-foreground">Loading…</CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  if (error || !subscription) {
+  if (!loading && (error || !subscription)) {
     return (
       <div className="space-y-6">
         <AdminPageHeader title="Subscription" description="Could not load this subscription." />
@@ -136,10 +127,15 @@ export default function AdminSubscriptionShowPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title={subscription.subscription_code}
-        description="Subscription details and billing period."
+    <SkeletonReveal
+      loading={loading}
+      skeleton={<SkeletonLoader variant="detail" layout="page" />}
+    >
+      {subscription ? (
+      <div className="space-y-6">
+        <AdminPageHeader
+          title={subscription.subscription_code}
+          description="Subscription details and billing period."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/admin/subscriptions">
@@ -234,7 +230,9 @@ export default function AdminSubscriptionShowPage() {
           </DetailGrid>
         </CardContent>
       </Card>
-    </div>
+      </div>
+      ) : null}
+    </SkeletonReveal>
   );
 }
 
