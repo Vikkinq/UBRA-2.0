@@ -13,15 +13,9 @@ class PlanFeatureSeeder extends Seeder
 {
     public function run(ReferenceCodeService $referenceCodes): void
     {
+        Feature::query()->where('key', 'applications.max')->delete();
+
         $features = [
-            [
-                'key' => 'applications.max',
-                'name' => 'Application limit',
-                'group' => 'Applications',
-                'is_quantifiable' => true,
-                'type' => FeatureType::Recurring,
-                'sort_order' => 10,
-            ],
             [
                 'key' => 'documents.max',
                 'name' => 'Document storage limit',
@@ -81,7 +75,6 @@ class PlanFeatureSeeder extends Seeder
                 'monthly' => 0,
                 'yearly' => 0,
                 'features' => [
-                    'applications.max' => 30,
                     'documents.max' => 5,
                 ],
             ],
@@ -93,7 +86,6 @@ class PlanFeatureSeeder extends Seeder
                 'monthly' => 199,
                 'yearly' => 1990,
                 'features' => [
-                    'applications.max' => null,
                     'documents.max' => 50,
                     'interviews.reminders' => null,
                     'export.csv' => null,
@@ -107,7 +99,6 @@ class PlanFeatureSeeder extends Seeder
                 'monthly' => 399,
                 'yearly' => 3990,
                 'features' => [
-                    'applications.max' => null,
                     'documents.max' => null,
                     'interviews.reminders' => null,
                     'export.csv' => null,

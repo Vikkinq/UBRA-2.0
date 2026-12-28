@@ -2,14 +2,18 @@
 
 import { useMemo } from "react";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { paymentMethodOptions } from "@/lib/billing-format";
 import {
   calculatePeriodEnd,
   formatBillingCycleLabel,
   type BillingCycleValue,
 } from "@/lib/subscription-period";
+import type { PaymentMethodValue } from "@/lib/types/admin-billing";
 import type { AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
 import { formatPlanMoney } from "@/lib/plan-format";
 
@@ -17,6 +21,7 @@ type UserSubscriptionFieldsProps = {
   values: AdminUserFormValues;
   onChange: (values: AdminUserFormValues) => void;
   planOptions: AdminSubscriptionPlanOption[];
+  showPaymentFields?: boolean;
   disabled?: boolean;
 };
 
@@ -24,6 +29,7 @@ export function UserSubscriptionFields({
   values,
   onChange,
   planOptions,
+  showPaymentFields = false,
   disabled = false,
 }: UserSubscriptionFieldsProps) {
   function patch(partial: Partial<AdminUserFormValues>) {
@@ -125,6 +131,80 @@ export function UserSubscriptionFields({
           />
         </span>
       </div>
+
+      {showPaymentFields && amount > 0 ? (
+        <div className="grid gap-4 border-t border-border pt-5">
+          <label className="flex items-start gap-3">
+            <Checkbox
+              checked={values.record_payment}
+              onCheckedChange={(checked) => patch({ record_payment: checked === true })}
+              disabled={disabled}
+            />
+            <span className="grid gap-1">
+              <span className="text-sm font-medium text-foreground">Record payment now</span>
+              <span className="text-sm text-muted-foreground">
+                Mark the first invoice of {formatPlanMoney(amount)} as paid in full.
+              </span>
+            </span>
+          </label>
+
+          {values.record_payment ? (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <span className="grid gap-2">
+                  <Label htmlFor="user-payment-method">Method</Label>
+                  <Select
+                    value={values.payment_method}
+                    onValueChange={(next) => patch({ payment_method: (next as PaymentMethodValue) ?? "cash" })}
+                    disabled={disabled}
+                  >
+                    <SelectTrigger id="user-payment-method">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {paymentMethodOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </span>
+                <span className="grid gap-2">
+                  <Label htmlFor="user-payment-paid-at">Paid at</Label>
+                  <Input
+                    id="user-payment-paid-at"
+                    type="date"
+                    value={values.payment_paid_at}
+                    onChange={(e) => patch({ payment_paid_at: e.target.value })}
+                    disabled={disabled}
+                  />
+                </span>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="user-payment-transaction">Transaction no.</Label>
+                <Input
+                  id="user-payment-transaction"
+                  value={values.payment_transaction_no}
+                  onChange={(e) => patch({ payment_transaction_no: e.target.value })}
+                  disabled={disabled}
+                  placeholder="Optional reference number"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="user-payment-notes">Notes</Label>
+                <Textarea
+                  id="user-payment-notes"
+                  value={values.payment_notes}
+                  onChange={(e) => patch({ payment_notes: e.target.value })}
+                  disabled={disabled}
+                  placeholder="Optional"
+                />
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

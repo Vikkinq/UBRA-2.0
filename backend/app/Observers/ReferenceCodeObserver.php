@@ -2,6 +2,8 @@
 
 namespace App\Observers;
 
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
@@ -19,6 +21,8 @@ class ReferenceCodeObserver
             $model instanceof User => ['user_code', 'user', 'USER'],
             $model instanceof Plan => ['plan_code', 'plan', 'PLAN'],
             $model instanceof Subscription => ['subscription_code', 'subscription', 'SUB'],
+            $model instanceof Invoice => ['invoice_code', 'invoice', 'INV'],
+            $model instanceof Payment => ['payment_code', 'payment', 'PAY'],
             default => [null, null, null],
         };
 

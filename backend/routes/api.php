@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Admin\FeatureController;
+use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\MasterdataController;
+use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SubscriptionController;
@@ -103,6 +105,14 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
 
     Route::get('/subscriptions', [SubscriptionController::class, 'index'])->middleware('permission:view.subscriptions');
     Route::get('/subscriptions/{subscription}', [SubscriptionController::class, 'show'])->middleware('permission:view.subscriptions');
+
+    Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('permission:view.billings');
+    Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->middleware('permission:view.billings');
+    Route::post('/invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->middleware('permission:create.billings');
+    Route::post('/invoices/{invoice}/waive', [InvoiceController::class, 'waive'])->middleware('permission:create.billings');
+    Route::post('/invoices/{invoice}/payments', [PaymentController::class, 'store'])->middleware('permission:create.payments');
+
+    Route::get('/payments', [PaymentController::class, 'index'])->middleware('permission:view.payments');
 
     Route::get('/masterdata/industries/options', [MasterdataController::class, 'industryOptions'])->middleware('permission:view.masterdata');
     Route::get('/masterdata/{type}', [MasterdataController::class, 'index'])->middleware('permission:view.masterdata');

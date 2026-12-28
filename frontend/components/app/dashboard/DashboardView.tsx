@@ -7,16 +7,21 @@ import {
   CalendarClock,
   MessageSquareReply,
   Route,
+  Sparkles,
   TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 
 import { AppHeader } from "@/components/AppHeader";
+import { StatusBadge } from "@/components/StatusBadge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import type { AuthUserPlan } from "@/lib/auth";
 import { getApiErrorMessage } from "@/components/Toast";
 import { formatDate, formatTime, getCompanyDisplayName } from "@/lib/format";
 import { getStatusColorSet } from "@/lib/status-colors";
+import { formatSubscriptionStatus } from "@/lib/subscription-format";
+import type { SubscriptionStatusValue } from "@/lib/types/admin-subscriptions";
 import type { DashboardPayload } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +84,36 @@ function StatusFunnelChart({ funnel }: { funnel: DashboardPayload["funnel"] }) {
   );
 }
 
-export function DashboardView({ userName }: { userName: string }) {
+function CurrentPlanCard({ plan }: { plan: AuthUserPlan }) {
+  const subscription = plan.subscription;
+  const pendingPlanName = plan.is_fallback && subscription?.status === "pending" ? subscription.plan_name : null;
+
+  return (
+    <Card size="sm">
+      <CardHeader className="border-b sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardDescription className="flex items-center gap-2">
+            <Sparkles className="size-4 text-muted-foreground" />
+            Current plan
+          </CardDescription>
+          <CardTitle className="text-xl">{plan.name}</CardTitle>
+        </div>
+        {subscription ? <StatusBadge status={formatSubscriptionStatus(subscription.status as SubscriptionStatusValue)} /> : null}
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs text-muted-foreground">
+          {pendingPlanName
+            ? `Your ${pendingPlanName} plan is waiting for payment. ${plan.name} features apply until it is paid.`
+            : subscription?.period_ends
+              ? `Renews or ends on ${formatDate(subscription.period_ends)}.`
+              : "No expiry."}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function DashboardView({ userName, plan }: { userName: string; plan: AuthUserPlan | null }) {
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +148,8 @@ export function DashboardView({ userName }: { userName: string }) {
         title="Dashboard"
         description={`Welcome back, ${userName}. Here is a snapshot of your job search.`}
       />
+
+      {plan ? <CurrentPlanCard plan={plan} /> : null}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 

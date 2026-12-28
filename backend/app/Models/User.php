@@ -23,6 +23,10 @@ class User extends Authenticatable
 {
     public const AVATAR_DISK = 'public';
 
+    private ?Plan $resolvedFeaturePlan = null;
+
+    private bool $featurePlanResolved = false;
+
     /** Spatie roles/permissions are stored on the web guard (not sanctum). */
     protected $guard_name = 'web';
 
@@ -110,6 +114,88 @@ class User extends Authenticatable
         return $this->hasOne(Subscription::class)
             ->where('status', SubscriptionStatus::Active)
             ->latestOfMany();
+    }
+
+    /**
+     * The subscription the user is on right now, including one still waiting for payment.
+     *
+     * @return HasOne<Subscription, $this>
+     */
+    public function currentSubscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)
+            ->whereIn('status', [
+                SubscriptionStatus::Pending,
+                SubscriptionStatus::Active,
+                SubscriptionStatus::Suspended,
+            ])
+            ->latestOfMany();
+    }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * Active subscription whose period has not ended. Used for feature access.
+     */
+    public function entitledSubscription(): ?Subscription
+    {
+        $subscription = $this->activeSubscription;
+
+        if ($subscription === null) {
+            return null;
+        }
+
+        if ($subscription->period_ends !== null && $subscription->period_ends->isPast()) {
+            return null;
+        }
+
+        return $subscription;
+    }
+
+    /**
+     * Plan whose features apply to this user: the entitled subscription's plan,
+     * or the default plan while there is none (e.g. a paid plan still pending payment).
+     */
+    public function featurePlan(): ?Plan
+    {
+        if ($this->featurePlanResolved) {
+            return $this->resolvedFeaturePlan;
+        }
+
+        $plan = $this->entitledSubscription()?->plan
+            ?? Plan::query()->active()->where('is_default', true)->first();
+
+        $plan?->loadMissing(['features' => fn ($query) => $query->where('is_active', true)]);
+
+        $this->resolvedFeaturePlan = $plan;
+        $this->featurePlanResolved = true;
+
+        return $plan;
+    }
+
+    public function hasFeature(string $key): bool
+    {
+        return $this->featurePlan()?->features->contains('key', $key) ?? false;
+    }
+
+    /**
+     * Limit for a quantifiable feature: null means unlimited, 0 means no access.
+     */
+    public function featureLimit(string $key): ?int
+    {
+        $feature = $this->featurePlan()?->features->firstWhere('key', $key);
+
+        if ($feature === null) {
+            return 0;
+        }
+
+        return $feature->pivot->value === null ? null : (int) $feature->pivot->value;
     }
 
     /**

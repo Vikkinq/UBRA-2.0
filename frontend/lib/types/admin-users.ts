@@ -1,4 +1,5 @@
 import type { PaginationMeta } from "@/lib/types/job-applications";
+import type { PaymentMethodValue } from "@/lib/types/admin-billing";
 import type { BillingCycleValue } from "@/lib/subscription-period";
 import { todayDateInputValue } from "@/lib/subscription-period";
 
@@ -71,6 +72,11 @@ export type AdminUserFormValues = {
   plan_id: number | "";
   billing_cycle: BillingCycleValue;
   period_starts: string;
+  record_payment: boolean;
+  payment_method: PaymentMethodValue;
+  payment_transaction_no: string;
+  payment_paid_at: string;
+  payment_notes: string;
 };
 
 export const emptyAdminUserFormValues: AdminUserFormValues = {
@@ -85,4 +91,13 @@ export const emptyAdminUserFormValues: AdminUserFormValues = {
   plan_id: "",
   billing_cycle: "monthly",
   period_starts: todayDateInputValue(),
+  record_payment: false,
+  payment_method: "cash",
+  payment_transaction_no: "",
+  payment_paid_at: todayDateInputValue(),
+  payment_notes: "",
 };
+
+export function hasSubscriptionRole(role: string): boolean {
+  return role === "user";
+}

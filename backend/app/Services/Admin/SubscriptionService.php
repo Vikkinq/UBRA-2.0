@@ -2,11 +2,14 @@
 
 namespace App\Services\Admin;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\SubscriptionStatus;
+use App\Models\Invoice;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlanChange;
 use App\Models\User;
+use App\Services\ReferenceCodeService;
 use App\Support\BillingCycle;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -15,6 +18,11 @@ use Illuminate\Validation\ValidationException;
 
 class SubscriptionService
 {
+    public function __construct(
+        private readonly ReferenceCodeService $referenceCodes,
+        private readonly InvoiceService $invoices,
+    ) {}
+
     public function subscribe(
         User $user,
         Plan $plan,
@@ -52,13 +60,18 @@ class SubscriptionService
             ? $starts->copy()->addDays($plan->trial_days)
             : null;
 
-        return DB::transaction(function () use ($user, $plan, $cycle, $amount, $starts, $periodEnds, $trialEndsAt, $changedBy): Subscription {
+        $status = $amount <= 0 || $trialEndsAt !== null
+            ? SubscriptionStatus::Active
+            : SubscriptionStatus::Pending;
+
+        return DB::transaction(function () use ($user, $plan, $cycle, $amount, $starts, $periodEnds, $trialEndsAt, $changedBy, $status): Subscription {
             $subscription = Subscription::query()->create([
+                'subscription_code' => $this->referenceCodes->next('subscription', 'SUB'),
                 'user_id' => $user->id,
                 'plan_id' => $plan->id,
                 'billing_cycle' => $cycle,
                 'amount' => $amount,
-                'status' => SubscriptionStatus::Active,
+                'status' => $status,
                 'trial_ends_at' => $trialEndsAt,
                 'period_starts' => $starts,
                 'period_ends' => $periodEnds,
@@ -78,10 +91,16 @@ class SubscriptionService
                 'effective_at' => $starts,
             ]);
 
-            return $subscription->load(['plan', 'planChanges']);
+            $this->invoices->createInitial($subscription, $changedBy);
+
+            return $subscription->refresh()->load(['plan', 'planChanges']);
         });
     }
 
+    /**
+     * Update the user's current (pending, active or suspended) subscription, or subscribe if there is none.
+     * An open invoice without payments is updated to match; a plan change on an invoice with payments is rejected.
+     */
     public function syncActiveSubscription(
         User $user,
         Plan $plan,
@@ -106,7 +125,12 @@ class SubscriptionService
 
         $subscription = Subscription::query()
             ->where('user_id', $user->id)
-            ->where('status', SubscriptionStatus::Active)
+            ->whereIn('status', [
+                SubscriptionStatus::Pending,
+                SubscriptionStatus::Active,
+                SubscriptionStatus::Suspended,
+            ])
+            ->latest('id')
             ->first();
 
         if ($subscription === null) {
@@ -118,6 +142,19 @@ class SubscriptionService
             || (float) $subscription->amount !== $amount;
 
         return DB::transaction(function () use ($subscription, $plan, $cycle, $amount, $starts, $periodEnds, $trialEndsAt, $changedBy, $planChanged): Subscription {
+            /** @var Invoice|null $openInvoice */
+            $openInvoice = $subscription->invoices()
+                ->whereIn('status', [InvoiceStatus::Pending, InvoiceStatus::Partial, InvoiceStatus::Overdue])
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($planChanged && $openInvoice !== null && Invoice::toCents($openInvoice->amount_paid) > 0) {
+                throw ValidationException::withMessages([
+                    'plan_id' => ["Invoice {$openInvoice->invoice_code} already has payments. Settle or waive it before changing the plan."],
+                ]);
+            }
+
             if ($planChanged) {
                 SubscriptionPlanChange::query()->create([
                     'subscription_id' => $subscription->id,
@@ -142,7 +179,15 @@ class SubscriptionService
                 'period_ends' => $periodEnds,
             ]);
 
-            return $subscription->load(['plan', 'planChanges']);
+            if ($subscription->status === SubscriptionStatus::Pending && $trialEndsAt !== null) {
+                $subscription->update(['status' => SubscriptionStatus::Active]);
+            }
+
+            if ($openInvoice !== null) {
+                $this->invoices->refreshFromSubscription($openInvoice, $subscription);
+            }
+
+            return $subscription->refresh()->load(['plan', 'planChanges']);
         });
     }
 

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { fetchAdminSubscriptionPlanOptions } from "@/lib/api/admin-plans";
 import { createAdminUser, fetchAdminRoleOptions } from "@/lib/api/admin-users";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
-import { emptyAdminUserFormValues } from "@/lib/types/admin-users";
+import { emptyAdminUserFormValues, hasSubscriptionRole } from "@/lib/types/admin-users";
 
 export default function AdminUserCreatePage() {
   const router = useRouter();
@@ -64,7 +64,7 @@ export default function AdminUserCreatePage() {
     }
   }
 
-  const canSubmit = values.plan_id !== "" && values.period_starts;
+  const canSubmit = !hasSubscriptionRole(values.role) || (values.plan_id !== "" && values.period_starts);
 
   return (
     <div>

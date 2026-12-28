@@ -63,7 +63,7 @@ class UserController extends Controller
 
     public function show(User $user): JsonResponse
     {
-        $user->load(['roles', 'activeSubscription.plan']);
+        $user->load(['roles', 'currentSubscription.plan']);
         $user->loadCount(['jobApplications', 'jobInterviews', 'documents']);
 
         return response()->json([

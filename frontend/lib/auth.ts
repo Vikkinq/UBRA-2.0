@@ -17,6 +17,21 @@ export type CareerProfile = {
   photo_url: string | null;
 };
 
+export type AuthUserPlan = {
+  name: string;
+  slug: string;
+  /** True when the default plan's features apply because there is no paid-up subscription (e.g. pending payment). */
+  is_fallback: boolean;
+  subscription: {
+    plan_name: string | null;
+    status: string;
+    billing_cycle: "monthly" | "yearly";
+    period_ends: string | null;
+  } | null;
+  /** Feature key to limit; null means unlimited. */
+  features: Record<string, number | null>;
+};
+
 export type AuthUser = {
   ulid: string;
   user_code: string;
@@ -25,6 +40,7 @@ export type AuthUser = {
   roles: string[];
   permissions: string[];
   career_profile: CareerProfile | null;
+  plan?: AuthUserPlan | null;
 };
 
 export async function getServerUser(): Promise<AuthUser | null> {

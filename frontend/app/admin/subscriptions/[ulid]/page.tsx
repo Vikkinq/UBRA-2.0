@@ -7,6 +7,7 @@ import { Inbox, Pencil } from "lucide-react";
 
 import { useAdminBreadcrumbTrail } from "@/components/admin/AdminBreadcrumbContext";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { SubscriptionBillingHistory } from "@/components/admin/subscriptions/SubscriptionBillingHistory";
 import { SkeletonLoader } from "@/components/SkeletonLoader";
 import { SkeletonReveal } from "@/components/SkeletonReveal";
 import { EmptyState } from "@/components/EmptyState";
@@ -61,6 +62,8 @@ export default function AdminSubscriptionShowPage() {
   }, [subscriptionUlid]);
 
   const canUpdateUser = hasPermission(actor, "update.users");
+  const canViewInvoices = hasPermission(actor, "view.billings");
+  const canViewPayments = hasPermission(actor, "view.payments");
 
   const breadcrumbTrail = useMemo(() => {
     if (notFound) {
@@ -180,11 +183,16 @@ export default function AdminSubscriptionShowPage() {
               </DetailItem>
             </DetailGrid>
 
-            <Separator />
-
-            <p className="text-sm text-muted-foreground">
-              Invoices, plan change history, and manual status controls will appear here in a later release.
-            </p>
+            {canViewInvoices || canViewPayments ? (
+              <>
+                <Separator />
+                <SubscriptionBillingHistory
+                  subscriptionUlid={subscription.ulid}
+                  canViewInvoices={canViewInvoices}
+                  canViewPayments={canViewPayments}
+                />
+              </>
+            ) : null}
           </CardContent>
         </Card>
 

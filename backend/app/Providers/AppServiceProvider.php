@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Document;
+use App\Models\Invoice;
 use App\Models\JobApplication;
 use App\Models\JobInterview;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
@@ -45,5 +47,7 @@ class AppServiceProvider extends ServiceProvider
         User::observe(ReferenceCodeObserver::class);
         Plan::observe(ReferenceCodeObserver::class);
         Subscription::observe(ReferenceCodeObserver::class);
+        Invoice::observe(ReferenceCodeObserver::class);
+        Payment::observe(ReferenceCodeObserver::class);
     }
 }

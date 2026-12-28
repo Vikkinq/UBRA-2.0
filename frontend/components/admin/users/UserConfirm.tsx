@@ -5,7 +5,9 @@ import {
   calculatePeriodEnd,
   formatBillingCycleLabel,
 } from "@/lib/subscription-period";
+import { formatPaymentMethod } from "@/lib/billing-format";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
+import { hasSubscriptionRole } from "@/lib/types/admin-users";
 
 function display(value: string | null | undefined, fallback = "—") {
   const trimmed = value?.trim();
@@ -44,15 +46,28 @@ export function getUserFormSummaryFields(
   const roleLabel =
     roleOptions.find((r) => r.name === values.role)?.name ?? values.role;
 
+  const withSubscription = hasSubscriptionRole(values.role);
+  const withPayment = withSubscription && values.record_payment && subscriptionAmount(values, planOptions) > 0;
+
   return [
     { label: "Name", value: values.name },
     { label: "Email", value: values.email },
     { label: "Username", value: display(values.username) },
     { label: "Contact", value: display(values.contact) },
     { label: "Role", value: formatAdminRole(roleLabel) },
-    { label: "Subscription", value: subscriptionSummary(values, planOptions) },
+    ...(withSubscription ? [{ label: "Subscription", value: subscriptionSummary(values, planOptions) }] : []),
+    ...(withPayment ? [{ label: "Initial payment", value: paymentSummary(values, planOptions) }] : []),
     { label: "Password", value: "••••••••" },
   ];
+}
+
+function paymentSummary(values: AdminUserFormValues, planOptions: AdminSubscriptionPlanOption[]) {
+  return [
+    `Amount: ${formatPlanMoney(subscriptionAmount(values, planOptions))}`,
+    `Method: ${formatPaymentMethod(values.payment_method)}`,
+    `Paid at: ${values.payment_paid_at || "Today"}`,
+    ...(values.payment_transaction_no.trim() ? [`Ref: ${values.payment_transaction_no.trim()}`] : []),
+  ].join(" · ");
 }
 
 export function getUserFormChanges(
@@ -98,14 +113,16 @@ export function getUserFormChanges(
   const subscriptionKeys: (keyof AdminUserFormValues)[] = ["plan_id", "billing_cycle", "period_starts"];
   const subscriptionChanged = subscriptionKeys.some((key) => baseline[key] !== values[key]);
 
-  if (subscriptionChanged) {
-    changes.push({
-      label: "Subscription",
-      before: subscriptionSummary(baseline, planOptions),
-      after: subscriptionSummary(values, planOptions),
-    });
-  } else {
-    unchanged.push({ label: "Subscription", value: subscriptionSummary(values, planOptions) });
+  if (hasSubscriptionRole(values.role)) {
+    if (subscriptionChanged) {
+      changes.push({
+        label: "Subscription",
+        before: subscriptionSummary(baseline, planOptions),
+        after: subscriptionSummary(values, planOptions),
+      });
+    } else {
+      unchanged.push({ label: "Subscription", value: subscriptionSummary(values, planOptions) });
+    }
   }
 
   if (values.password.trim()) {

@@ -42,6 +42,8 @@ class SystemSettingSeeder extends Seeder
             ['entity' => 'admin', 'label' => 'Admin user', 'prefix' => 'ADMIN'],
             ['entity' => 'plan', 'label' => 'Plan', 'prefix' => 'PLAN'],
             ['entity' => 'subscription', 'label' => 'Subscription', 'prefix' => 'SUB'],
+            ['entity' => 'invoice', 'label' => 'Invoice', 'prefix' => 'INV'],
+            ['entity' => 'payment', 'label' => 'Payment', 'prefix' => 'PAY'],
         ];
 
         $allowedNames = [];

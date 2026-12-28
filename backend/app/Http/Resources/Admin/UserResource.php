@@ -35,8 +35,8 @@ class UserResource extends JsonResource
                     'documents' => (int) ($this->documents_count ?? 0),
                 ],
             ),
-            'subscription' => $this->whenLoaded('activeSubscription', function () {
-                $subscription = $this->activeSubscription;
+            'subscription' => $this->whenLoaded('currentSubscription', function () {
+                $subscription = $this->currentSubscription;
 
                 if ($subscription === null) {
                     return null;

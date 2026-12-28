@@ -5,6 +5,7 @@ import type {
   AdminUserFormValues,
   AdminUsersListResponse,
 } from "@/lib/types/admin-users";
+import { hasSubscriptionRole } from "@/lib/types/admin-users";
 
 export type AdminUsersListParams = {
   page?: number;
@@ -30,11 +31,29 @@ export async function fetchAdminRoleOptions(): Promise<AdminRoleOption[]> {
   return data.data;
 }
 
-function subscriptionPayload(values: Pick<AdminUserFormValues, "plan_id" | "billing_cycle" | "period_starts">) {
+function subscriptionPayload(values: Pick<AdminUserFormValues, "role" | "plan_id" | "billing_cycle" | "period_starts">) {
+  if (!hasSubscriptionRole(values.role)) {
+    return {};
+  }
+
   return {
     plan_id: Number(values.plan_id),
     billing_cycle: values.billing_cycle,
     period_starts: values.period_starts,
+  };
+}
+
+function initialPaymentPayload(values: AdminUserFormValues) {
+  if (!hasSubscriptionRole(values.role) || !values.record_payment) {
+    return {};
+  }
+
+  return {
+    record_payment: true,
+    payment_method: values.payment_method,
+    payment_transaction_no: values.payment_transaction_no || undefined,
+    payment_paid_at: values.payment_paid_at || undefined,
+    payment_notes: values.payment_notes || undefined,
   };
 }
 
@@ -49,6 +68,7 @@ export async function createAdminUser(payload: AdminUserFormValues): Promise<Adm
     password_confirmation: payload.password_confirmation,
     status: payload.status,
     ...subscriptionPayload(payload),
+    ...initialPaymentPayload(payload),
   });
   return data.data;
 }
@@ -56,10 +76,20 @@ export async function createAdminUser(payload: AdminUserFormValues): Promise<Adm
 export async function updateAdminUser(ulid: string, payload: Partial<AdminUserFormValues>): Promise<AdminUser> {
   const body: Record<string, unknown> = { ...payload };
 
-  if (payload.plan_id !== undefined && payload.billing_cycle && payload.period_starts) {
+  if (
+    payload.role !== undefined
+    && hasSubscriptionRole(payload.role)
+    && payload.plan_id !== undefined
+    && payload.billing_cycle
+    && payload.period_starts
+  ) {
     body.plan_id = Number(payload.plan_id);
     body.billing_cycle = payload.billing_cycle;
     body.period_starts = payload.period_starts;
+  } else {
+    delete body.plan_id;
+    delete body.billing_cycle;
+    delete body.period_starts;
   }
 
   const { data } = await api.put<{ data: AdminUser }>(`/admin/users/${ulid}`, body);

@@ -18,7 +18,7 @@ import { fetchAdminSubscriptionPlanOptions } from "@/lib/api/admin-plans";
 import { fetchAdminRoleOptions, fetchAdminUser, updateAdminUser } from "@/lib/api/admin-users";
 import { todayDateInputValue } from "@/lib/subscription-period";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
-import { emptyAdminUserFormValues } from "@/lib/types/admin-users";
+import { emptyAdminUserFormValues, hasSubscriptionRole } from "@/lib/types/admin-users";
 
 export default function AdminUserEditPage() {
   const params = useParams<{ ulid: string }>();
@@ -51,6 +51,7 @@ export default function AdminUserEditPage() {
         const subscription = user.subscription;
 
         const loaded: AdminUserFormValues = {
+          ...emptyAdminUserFormValues,
           name: user.name,
           email: user.email,
           username: user.username ?? "",
@@ -147,7 +148,7 @@ export default function AdminUserEditPage() {
         />
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={submitting || values.plan_id === ""}>
+          <Button type="submit" disabled={submitting || (hasSubscriptionRole(values.role) && values.plan_id === "")}>
             Review changes
           </Button>
           <Link href="/admin/users">

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserSubscriptionFields } from "@/components/admin/users/UserSubscriptionFields";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
+import { hasSubscriptionRole } from "@/lib/types/admin-users";
 import { formatAdminRole } from "@/lib/admin-user-format";
 
 type UserFormProps = {
@@ -116,12 +117,15 @@ export function UserForm({
         ) : null}
       </div>
 
-      <UserSubscriptionFields
-        values={values}
-        onChange={onChange}
-        planOptions={planOptions}
-        disabled={disabled}
-      />
+      {hasSubscriptionRole(values.role) ? (
+        <UserSubscriptionFields
+          values={values}
+          onChange={onChange}
+          planOptions={planOptions}
+          showPaymentFields={mode === "create"}
+          disabled={disabled}
+        />
+      ) : null}
 
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="grid gap-2">
