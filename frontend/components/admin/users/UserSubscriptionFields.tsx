@@ -11,10 +11,11 @@ import { paymentMethodOptions } from "@/lib/billing-format";
 import {
   calculatePeriodEnd,
   formatBillingCycleLabel,
+  getBillingAnchorDateForPreview,
   type BillingCycleValue,
 } from "@/lib/subscription-period";
 import type { PaymentMethodValue } from "@/lib/types/admin-billing";
-import type { AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
+import { upgradePreview, usesPaymentStart, type AdminSubscriptionPlanOption, type AdminUserFormValues } from "@/lib/types/admin-users";
 import { formatPlanMoney } from "@/lib/plan-format";
 
 type UserSubscriptionFieldsProps = {
@@ -47,9 +48,13 @@ export function UserSubscriptionFields({
     return price ? Number(price.amount) : 0;
   }, [selectedPlan, values.billing_cycle]);
 
-  const periodEnds = useMemo(
-    () => calculatePeriodEnd(values.period_starts, values.billing_cycle, amount),
-    [values.period_starts, values.billing_cycle, amount],
+  const upgrade = upgradePreview(values, planOptions);
+  const prepaid = usesPaymentStart(values, selectedPlan, amount);
+  const start = prepaid ? (values.record_payment ? values.payment_paid_at : "") : values.period_starts;
+  const periodEnds = upgrade ? values.subscription_baseline?.period_ends : calculatePeriodEnd(
+    start, values.billing_cycle, amount,
+    prepaid ? start : getBillingAnchorDateForPreview(start, values.subscription_baseline?.period_starts ?? null,
+      values.subscription_baseline?.billing_anchor_date ?? null),
   );
 
   return (
@@ -57,7 +62,7 @@ export function UserSubscriptionFields({
       <div>
         <h2 className="text-base font-semibold text-foreground">Subscription</h2>
         <p className="text-sm text-muted-foreground">
-          Plan, billing frequency, and billing period (anniversary method).
+          {prepaid ? "Paid coverage begins on the effective date of full payment." : "Plan, billing frequency, and billing period (anniversary method)."}
         </p>
       </div>
 
@@ -108,7 +113,7 @@ export function UserSubscriptionFields({
 
       <div className="grid gap-2 sm:grid-cols-2">
         <span className="grid gap-2">
-          <Label htmlFor="user-period-start">Period start</Label>
+          <Label htmlFor="user-period-start">{prepaid ? "Payment due date" : "Period start"}</Label>
           <Input
             id="user-period-start"
             type="date"
@@ -119,18 +124,32 @@ export function UserSubscriptionFields({
           />
         </span>
         <span className="grid gap-2">
-          <Label htmlFor="user-period-end">Period end</Label>
+          <Label htmlFor="user-period-end">{prepaid ? "Estimated period end" : "Period end"}</Label>
           <Input
             id="user-period-end"
-            type="date"
+            type={prepaid && !start ? "text" : "date"}
             value={periodEnds ?? ""}
             readOnly
             disabled
             className="bg-muted"
-            placeholder={amount <= 0 ? "No expiry (free plan)" : "Calculated"}
+            placeholder={prepaid ? "Awaiting full payment" : amount <= 0 ? "No expiry (free plan)" : "Calculated"}
           />
         </span>
       </div>
+
+      {upgrade && (
+        "reason" in upgrade ? (
+          <p role="alert" className="text-sm text-destructive">{upgrade.reason}</p>
+        ) : (
+          <div role="status" className="rounded-lg border bg-background p-4 text-sm">
+            <p className="font-medium">{formatPlanMoney(amount)} recurring · effective immediately</p>
+            <p className="mt-1 text-muted-foreground">
+              Estimated upgrade charge of {formatPlanMoney(upgrade.amount)} on the next renewal invoice.
+              Your billing anniversary stays the same.
+            </p>
+          </div>
+        )
+      )}
 
       {showPaymentFields && amount > 0 ? (
         <div className="grid gap-4 border-t border-border pt-5">

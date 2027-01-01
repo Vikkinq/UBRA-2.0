@@ -18,7 +18,7 @@ import { fetchAdminSubscriptionPlanOptions } from "@/lib/api/admin-plans";
 import { fetchAdminRoleOptions, fetchAdminUser, updateAdminUser } from "@/lib/api/admin-users";
 import { todayDateInputValue } from "@/lib/subscription-period";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
-import { emptyAdminUserFormValues, hasSubscriptionRole } from "@/lib/types/admin-users";
+import { emptyAdminUserFormValues, hasSubscriptionRole, upgradePreview } from "@/lib/types/admin-users";
 
 export default function AdminUserEditPage() {
   const params = useParams<{ ulid: string }>();
@@ -62,7 +62,21 @@ export default function AdminUserEditPage() {
           status: user.status,
           plan_id: subscription?.plan_id ?? defaultPlan?.id ?? "",
           billing_cycle: subscription?.billing_cycle ?? "monthly",
-          period_starts: subscription?.period_starts ?? todayDateInputValue(),
+          period_starts: subscription?.period_starts ?? subscription?.payment_due ?? todayDateInputValue(),
+          upgrade_window: user.upgrade_window,
+          subscription_baseline: subscription
+            ? {
+                ulid: subscription.ulid,
+                plan_id: subscription.plan_id,
+                billing_cycle: subscription.billing_cycle,
+                amount: subscription.amount,
+                status: subscription.status,
+                payment_due: subscription.payment_due,
+                period_starts: subscription.period_starts,
+                billing_anchor_date: subscription.billing_anchor_date,
+                period_ends: subscription.period_ends,
+              }
+            : null,
         };
         setValues(loaded);
         setBaseline(loaded);
@@ -71,9 +85,12 @@ export default function AdminUserEditPage() {
       .finally(() => setLoading(false));
   }, [userUlid]);
 
+  const upgrade = upgradePreview(values, planOptions);
+  const blocked = !!upgrade && "reason" in upgrade;
+
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!baseline) return;
+    if (!baseline || blocked) return;
     setConfirmError(null);
     setConfirmOpen(true);
   }
@@ -82,6 +99,17 @@ export default function AdminUserEditPage() {
     setSubmitting(true);
     setConfirmError(null);
 
+    const subscriptionChanged = baseline !== null && (
+      baseline.plan_id !== values.plan_id
+      || baseline.billing_cycle !== values.billing_cycle
+      || baseline.period_starts !== values.period_starts
+    );
+    const shouldSyncSubscription = hasSubscriptionRole(values.role) && (
+      (baseline !== null && !hasSubscriptionRole(baseline.role))
+      || baseline?.subscription_baseline === null
+      || subscriptionChanged
+    );
+
     const payload: Partial<AdminUserFormValues> = {
       name: values.name,
       email: values.email,
@@ -89,10 +117,14 @@ export default function AdminUserEditPage() {
       contact: values.contact || undefined,
       role: values.role,
       status: values.status,
-      plan_id: values.plan_id,
-      billing_cycle: values.billing_cycle,
-      period_starts: values.period_starts,
     };
+
+    if (shouldSyncSubscription && baseline !== null) {
+      payload.plan_id = values.plan_id;
+      payload.billing_cycle = values.billing_cycle;
+      payload.period_starts = values.period_starts;
+      payload.subscription_baseline = baseline.subscription_baseline;
+    }
 
     if (values.password) {
       payload.password = values.password;
@@ -148,7 +180,7 @@ export default function AdminUserEditPage() {
         />
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={submitting || (hasSubscriptionRole(values.role) && values.plan_id === "")}>
+          <Button type="submit" disabled={submitting || blocked || (hasSubscriptionRole(values.role) && values.plan_id === "")}>
             Review changes
           </Button>
           <Link href="/admin/users">

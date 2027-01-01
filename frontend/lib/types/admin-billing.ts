@@ -42,6 +42,8 @@ export type AdminInvoice = {
   billing_cycle: BillingCycleValue;
   period_starts: string | null;
   period_ends: string | null;
+  recurring?: string;
+  adjustments?: UpgradeAdjustment[];
   subtotal: string;
   discount: string;
   tax: string;
@@ -78,4 +80,11 @@ export type AdminPaymentFormValues = {
   transaction_no: string;
   paid_at: string;
   notes: string;
+};
+
+export type UpgradeAdjustment = {
+  effective_on: string;
+  from_amount: string;
+  to_amount: string;
+  amount: string;
 };

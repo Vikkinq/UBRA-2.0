@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Http\Resources\Admin\UserResource;
 use App\Models\User;
+use App\Services\Admin\ProrationService;
 use App\Services\Admin\UserService;
 use App\Support\UserAccountStatus;
 use Illuminate\Database\Eloquent\Builder;
@@ -61,13 +62,16 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(User $user): JsonResponse
+    public function show(User $user, ProrationService $proration): JsonResponse
     {
         $user->load(['roles', 'currentSubscription.plan']);
         $user->loadCount(['jobApplications', 'jobInterviews', 'documents']);
 
         return response()->json([
             'data' => new UserResource($user),
+            'upgrade_window' => $user->currentSubscription
+                ? $proration->window($user->currentSubscription, now(config('app.timezone')))
+                : null,
         ]);
     }
 

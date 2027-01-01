@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\SubscriptionResource;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\Admin\SubscriptionRenewalService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,8 @@ class SubscriptionController extends Controller
 
         $query = Subscription::query()
             ->with([
-                'user:id,user_code,name,email',
-                'plan:id,name,slug',
+                'user:id,ulid,user_code,name,email',
+                'plan:id,ulid,name,slug',
             ])
             ->when($request->filled('search'), function (Builder $query) use ($request) {
                 $search = $request->string('search')->toString();
@@ -63,15 +64,24 @@ class SubscriptionController extends Controller
         ]);
     }
 
-    public function show(Subscription $subscription): JsonResponse
+    public function renew(Request $request, Subscription $subscription, SubscriptionRenewalService $renewals): JsonResponse
+    {
+        $data = $request->validate(['expected_period_start' => ['required', 'date_format:Y-m-d']]);
+        $invoice = $renewals->issue($subscription, $data['expected_period_start'], $request->user());
+
+        return response()->json(['data' => ['ulid' => $invoice->ulid, 'status' => $invoice->status->value]]);
+    }
+
+    public function show(Request $request, Subscription $subscription, SubscriptionRenewalService $renewals): JsonResponse
     {
         $subscription->load([
-            'user:id,user_code,name,email',
-            'plan:id,name,slug',
+            'user:id,ulid,user_code,name,email',
+            'plan:id,ulid,name,slug',
         ]);
 
         return response()->json([
             'data' => new SubscriptionResource($subscription),
+            'renewal' => $request->user()->can('create.billings') ? $renewals->preview($subscription) : null,
         ]);
     }
 }

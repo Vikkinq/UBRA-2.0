@@ -31,6 +31,7 @@ class Subscription extends Model
         'status',
         'trial_ends_at',
         'period_starts',
+        'billing_anchor_date',
         'period_ends',
         'cancelled_at',
     ];
@@ -46,6 +47,7 @@ class Subscription extends Model
             'status' => SubscriptionStatus::class,
             'trial_ends_at' => 'datetime',
             'period_starts' => 'datetime',
+            'billing_anchor_date' => 'date',
             'period_ends' => 'datetime',
             'cancelled_at' => 'datetime',
         ];

@@ -22,6 +22,8 @@ class InvoiceResource extends JsonResource
             'billing_cycle' => $this->billing_cycle->value,
             'period_starts' => $this->period_starts?->toDateString(),
             'period_ends' => $this->period_ends?->toDateString(),
+            'recurring' => $this->whenLoaded('adjustments', fn () => Invoice::fromCents($this->resource->recurringCents())),
+            'adjustments' => $this->whenLoaded('adjustments', fn () => $this->adjustments->map->adjustmentLine()->all()),
             'subtotal' => (string) $this->subtotal,
             'discount' => (string) $this->discount,
             'tax' => (string) $this->tax,

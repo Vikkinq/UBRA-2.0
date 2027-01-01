@@ -106,6 +106,9 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::get('/subscriptions', [SubscriptionController::class, 'index'])->middleware('permission:view.subscriptions');
     Route::get('/subscriptions/{subscription}', [SubscriptionController::class, 'show'])->middleware('permission:view.subscriptions');
 
+    Route::post('/subscriptions/{subscription}/renewal-invoice', [SubscriptionController::class, 'renew'])
+        ->middleware('permission:create.billings');
+
     Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('permission:view.billings');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->middleware('permission:view.billings');
     Route::post('/invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->middleware('permission:create.billings');

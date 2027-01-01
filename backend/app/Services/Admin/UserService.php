@@ -99,8 +99,9 @@ class UserService
     {
         $this->assertCanManageUser($actor, $target);
         $this->assertSuperAdminRoleChangeSafe($target, $data['role']);
+        $wasSubscriptionUser = $target->hasRole('user');
 
-        return DB::transaction(function () use ($target, $actor, $data) {
+        return DB::transaction(function () use ($target, $actor, $data, $wasSubscriptionUser) {
             $target->name = $data['name'];
             $target->email = $data['email'];
             $target->username = $data['username'] ?? null;
@@ -126,7 +127,18 @@ class UserService
                 $this->revokeAuthSessions($target);
             }
 
-            if ($data['role'] === 'user') {
+            $hasSubscriptionUpdate = array_key_exists('plan_id', $data)
+                && array_key_exists('billing_cycle', $data)
+                && array_key_exists('period_starts', $data)
+                && array_key_exists('subscription_baseline', $data);
+
+            if ($data['role'] === 'user' && ! $wasSubscriptionUser && ! $hasSubscriptionUpdate) {
+                throw ValidationException::withMessages([
+                    'subscription' => ['Select a plan and billing period before changing this account to a customer.'],
+                ]);
+            }
+
+            if ($data['role'] === 'user' && $hasSubscriptionUpdate) {
                 $plan = Plan::query()->findOrFail($data['plan_id']);
 
                 $this->subscriptions->syncActiveSubscription(
@@ -135,6 +147,7 @@ class UserService
                     (string) $data['billing_cycle'],
                     Carbon::parse($data['period_starts']),
                     $actor,
+                    $data['subscription_baseline'],
                 );
             }
 

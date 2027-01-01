@@ -93,6 +93,7 @@ class InvoiceController extends Controller
             'plan:id,ulid,name,slug',
             'subscription:id,ulid,subscription_code,status',
             'recordedBy:id,ulid,name',
+            'adjustments',
             'payments' => fn ($query) => $query->with('recordedBy:id,ulid,name')->orderByDesc('paid_at'),
         ]);
     }

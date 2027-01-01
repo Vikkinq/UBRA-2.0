@@ -1,3 +1,4 @@
+import type { UpgradeAdjustment } from "@/lib/types/admin-billing";
 import type { BillingCycleValue } from "@/lib/subscription-period";
 import type { PaginationMeta } from "@/lib/types/job-applications";
 
@@ -22,7 +23,12 @@ export type AdminSubscriptionPlan = {
   slug: string;
 };
 
+export type RenewalPreview =
+  | { message: string; invoice?: string; adjustments?: UpgradeAdjustment[] }
+  | { start: string; end: string; amount: string; recurring: string; adjustments: UpgradeAdjustment[] };
+
 export type AdminSubscription = {
+  renewal?: RenewalPreview | null;
   ulid: string;
   subscription_code: string;
   status: SubscriptionStatusValue;

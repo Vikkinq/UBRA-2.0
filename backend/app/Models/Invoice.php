@@ -118,6 +118,18 @@ class Invoice extends Model
         return $this->belongsTo(Plan::class)->withTrashed();
     }
 
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(SubscriptionPlanChange::class)->orderBy('id');
+    }
+
+    public function recurringCents(): int
+    {
+        return self::toCents($this->subtotal) - $this->adjustments->sum(
+            fn (SubscriptionPlanChange $change) => self::toCents($change->proration_amount)
+        );
+    }
+
     /**
      * @return HasMany<Payment, $this>
      */

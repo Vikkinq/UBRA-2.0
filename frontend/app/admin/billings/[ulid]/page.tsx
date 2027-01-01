@@ -25,7 +25,8 @@ import {
   formatPaymentMethod,
   isInvoiceOpen,
 } from "@/lib/billing-format";
-import { formatDate, formatDateTime, getInitials } from "@/lib/format";
+import { formatBillingDate as formatDate, formatBillingDateTime as formatDateTime } from "@/lib/subscription-period";
+import { getInitials } from "@/lib/format";
 import { hasPermission } from "@/lib/has-permission";
 import { formatPlanMoney } from "@/lib/plan-format";
 import { useUser } from "@/lib/session";
@@ -165,7 +166,7 @@ export default function AdminInvoiceShowPage() {
                     Cancel
                   </Button>
                 ) : null}
-                {open && canManageInvoice ? (
+                {open && canManageInvoice && !(invoice.type === "initial" && !invoice.period_starts) ? (
                   <Button variant="outline" className="gap-2" onClick={() => setPendingAction("waive")}>
                     <BadgeCheck className="size-4" />
                     Waive
@@ -196,7 +197,7 @@ export default function AdminInvoiceShowPage() {
                   <DetailItem label="Frequency">{formatSubscriptionBillingCycle(invoice.billing_cycle)}</DetailItem>
                   <DetailItem label="Period start">{formatDate(invoice.period_starts)}</DetailItem>
                   <DetailItem label="Period end">
-                    {invoice.period_ends ? formatDate(invoice.period_ends) : "No expiry"}
+                    {invoice.period_ends ? formatDate(invoice.period_ends) : Number(invoice.total) > 0 ? "Unconfirmed" : "No expiry"}
                   </DetailItem>
                   <DetailItem label="Issued">{formatDateTime(invoice.issued_at)}</DetailItem>
                   <DetailItem label="Due">{formatDate(invoice.due_at)}</DetailItem>
@@ -204,6 +205,14 @@ export default function AdminInvoiceShowPage() {
                   <DetailItem label="Cancelled at">
                     {invoice.cancelled_at ? formatDateTime(invoice.cancelled_at) : "—"}
                   </DetailItem>
+                  {invoice.type === "renewal" && (
+                    <DetailItem label="Recurring charge">{formatPlanMoney(invoice.recurring)}</DetailItem>
+                  )}
+                  {invoice.adjustments?.map((line, index) => (
+                    <DetailItem key={index} label={`Upgrade · ${formatDate(line.effective_on)}`}>
+                      {formatPlanMoney(line.from_amount)} → {formatPlanMoney(line.to_amount)} (+{formatPlanMoney(line.amount)})
+                    </DetailItem>
+                  ))}
                   <DetailItem label="Subtotal">{formatPlanMoney(invoice.subtotal)}</DetailItem>
                   <DetailItem label="Discount">{formatPlanMoney(invoice.discount)}</DetailItem>
                   <DetailItem label="Tax">{formatPlanMoney(invoice.tax)}</DetailItem>
@@ -341,8 +350,10 @@ export default function AdminInvoiceShowPage() {
             title={pendingAction === "cancel" ? "Cancel invoice" : "Waive invoice"}
             description={
               pendingAction === "cancel"
-                ? "The invoice will be closed without payment. A pending initial subscription will be cancelled too."
-                : "The remaining balance will be forgiven and the invoice closed. A pending subscription will be activated."
+                ? "The invoice will be closed without payment. A pending initial subscription will also be cancelled. Renewal adjustments stay linked and require staff review."
+                : invoice.type === "renewal"
+                  ? "Waiving closes this invoice without extending paid access."
+                  : "The remaining balance will be forgiven and the invoice closed."
             }
             confirmLabel={pendingAction === "cancel" ? "Cancel invoice" : "Waive invoice"}
             destructive={pendingAction === "cancel"}

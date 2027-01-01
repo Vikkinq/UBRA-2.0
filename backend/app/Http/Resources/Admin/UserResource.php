@@ -50,7 +50,11 @@ class UserResource extends JsonResource
                     'billing_cycle' => $subscription->billing_cycle->value,
                     'amount' => (string) $subscription->amount,
                     'status' => $subscription->status->value,
+                    'payment_due' => $subscription->period_starts === null
+                        ? $subscription->invoices()->where('type', 'initial')->latest('id')->first()?->due_at?->toDateString()
+                        : null,
                     'period_starts' => $subscription->period_starts?->toDateString(),
+                    'billing_anchor_date' => $subscription->billing_anchor_date?->toDateString(),
                     'period_ends' => $subscription->period_ends?->toDateString(),
                 ];
             }),

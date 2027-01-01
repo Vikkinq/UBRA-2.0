@@ -11,7 +11,10 @@ export type AdminUserCounts = {
   documents: number;
 };
 
+export type UpgradeWindow = { reason: string } | { remaining: number; days: number };
+
 export type AdminUser = {
+  upgrade_window?: UpgradeWindow | null;
   ulid: string;
   user_code: string;
   name: string;
@@ -51,9 +54,16 @@ export type AdminUserSubscription = {
   billing_cycle: BillingCycleValue;
   amount: string;
   status: string;
+  payment_due: string | null;
   period_starts: string | null;
+  billing_anchor_date: string | null;
   period_ends: string | null;
 };
+
+export type AdminUserSubscriptionBaseline = Pick<
+  AdminUserSubscription,
+  "ulid" | "plan_id" | "billing_cycle" | "amount" | "status" | "payment_due" | "period_starts" | "billing_anchor_date" | "period_ends"
+>;
 
 export type AdminUsersListResponse = {
   data: AdminUser[];
@@ -72,6 +82,8 @@ export type AdminUserFormValues = {
   plan_id: number | "";
   billing_cycle: BillingCycleValue;
   period_starts: string;
+  upgrade_window?: UpgradeWindow | null;
+  subscription_baseline: AdminUserSubscriptionBaseline | null;
   record_payment: boolean;
   payment_method: PaymentMethodValue;
   payment_transaction_no: string;
@@ -91,6 +103,7 @@ export const emptyAdminUserFormValues: AdminUserFormValues = {
   plan_id: "",
   billing_cycle: "monthly",
   period_starts: todayDateInputValue(),
+  subscription_baseline: null,
   record_payment: false,
   payment_method: "cash",
   payment_transaction_no: "",
@@ -100,4 +113,33 @@ export const emptyAdminUserFormValues: AdminUserFormValues = {
 
 export function hasSubscriptionRole(role: string): boolean {
   return role === "user";
+}
+
+export function usesPaymentStart(values: AdminUserFormValues, plan: AdminSubscriptionPlanOption | null | undefined, amount: number) {
+  const current = values.subscription_baseline;
+  return amount > 0 && plan?.trial_days === 0 &&
+    (!current || Number(current.amount) === 0 || (current.status === "pending" && !current.period_starts));
+}
+
+export function upgradePreview(
+  values: AdminUserFormValues,
+  plans: AdminSubscriptionPlanOption[],
+): { reason: string } | { amount: number } | null {
+  const current = values.subscription_baseline;
+  if (!current || Number(current.amount) <= 0 || current.billing_cycle !== values.billing_cycle ||
+      current.plan_id === values.plan_id || !hasSubscriptionRole(values.role)) return null;
+
+  const plan = plans.find((option) => option.id === values.plan_id);
+  const price = plan?.prices.find((row) => row.billing_cycle === values.billing_cycle);
+  if (!plan || !price) return null;
+  const difference = Math.round(Number(price.amount) * 100) - Math.round(Number(current.amount) * 100);
+  if (difference <= 0) return null;
+
+  const window = values.upgrade_window;
+  if (!window) return { reason: "Refresh to check paid coverage." };
+  if ("reason" in window) return window;
+  if (plan.trial_days || values.period_starts !== current.period_starts) {
+    return { reason: "Choose a plan without a trial and keep the current period start." };
+  }
+  return { amount: Math.round(difference * window.remaining / window.days) / 100 };
 }

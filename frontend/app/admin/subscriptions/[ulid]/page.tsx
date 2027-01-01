@@ -17,8 +17,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { getApiErrorMessage } from "@/components/Toast";
-import { fetchAdminSubscription } from "@/lib/api/admin-subscriptions";
-import { formatDate, formatDateTime, getInitials } from "@/lib/format";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { fetchAdminSubscription, generateRenewal } from "@/lib/api/admin-subscriptions";
+import { formatBillingDate as formatDate, formatBillingDateTime as formatDateTime } from "@/lib/subscription-period";
+import { getInitials } from "@/lib/format";
 import { hasPermission } from "@/lib/has-permission";
 import { useUser } from "@/lib/session";
 import {
@@ -34,6 +36,7 @@ export default function AdminSubscriptionShowPage() {
 
   const actor = useUser();
   const [subscription, setSubscription] = useState<AdminSubscription | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -173,7 +176,7 @@ export default function AdminSubscriptionShowPage() {
               <DetailItem label="Amount">{formatSubscriptionAmount(subscription.amount)}</DetailItem>
               <DetailItem label="Period start">{formatDate(subscription.period_starts)}</DetailItem>
               <DetailItem label="Period end">
-                {subscription.period_ends ? formatDate(subscription.period_ends) : "No expiry"}
+                {subscription.period_ends ? formatDate(subscription.period_ends) : Number(subscription.amount) > 0 ? "Unconfirmed" : "No expiry"}
               </DetailItem>
               <DetailItem label="Trial ends">
                 {subscription.trial_ends_at ? formatDateTime(subscription.trial_ends_at) : "—"}
@@ -183,10 +186,15 @@ export default function AdminSubscriptionShowPage() {
               </DetailItem>
             </DetailGrid>
 
+            {subscription.renewal && hasPermission(actor, "create.billings") && (
+              <RenewalAction subscription={subscription} canView={canViewInvoices} onIssued={() => setHistoryVersion((value) => value + 1)} key={subscription.ulid} />
+            )}
+
             {canViewInvoices || canViewPayments ? (
               <>
                 <Separator />
                 <SubscriptionBillingHistory
+                  key={historyVersion}
                   subscriptionUlid={subscription.ulid}
                   canViewInvoices={canViewInvoices}
                   canViewPayments={canViewPayments}
@@ -254,5 +262,78 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
       <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
       <dd className="text-sm text-foreground">{children}</dd>
     </div>
+  );
+}
+
+function RenewalAction({ subscription, canView, onIssued }: { subscription: AdminSubscription; canView: boolean; onIssued: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [issued, setIssued] = useState<{ invoice: string; message: string; adjustments?: never } | null>(null);
+  const preview = issued ?? subscription.renewal;
+  if (!preview) return null;
+  if ("message" in preview) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground" role="status">
+        {preview.message}
+        {preview.adjustments?.map((line, index) => (
+          <p key={index} className="basis-full text-foreground">
+            Pending upgrade · {formatDate(line.effective_on)} · {formatSubscriptionAmount(line.amount)} due at renewal
+          </p>
+        ))}
+        {canView && preview.invoice && (
+          <Link className="text-primary underline" href={`/admin/billings/${preview.invoice}`}>Open renewal invoice</Link>
+        )}
+      </div>
+    );
+  }
+
+  async function issue(start: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const invoice = await generateRenewal(subscription.ulid, start);
+      onIssued();
+      setIssued({
+        invoice: invoice.ulid,
+        message: invoice.status === "cancelled" ? "Cancelled renewal requires staff review." : "Renewal invoice issued.",
+      });
+      setOpen(false);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Generate renewal invoice</Button>
+      <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Generate renewal invoice?</DialogTitle>
+            <DialogDescription>Coverage advances when the invoice is paid in full.</DialogDescription>
+          </DialogHeader>
+          <DetailGrid>
+            <DetailItem label="Recurring charge">{formatSubscriptionAmount(preview.recurring)}</DetailItem>
+            {preview.adjustments.map((line, index) => (
+              <DetailItem key={index} label={`Upgrade · ${formatDate(line.effective_on)}`}>
+                {formatSubscriptionAmount(line.from_amount)} → {formatSubscriptionAmount(line.to_amount)} (+{formatSubscriptionAmount(line.amount)})
+              </DetailItem>
+            ))}
+            <DetailItem label="Total due">{formatSubscriptionAmount(preview.amount)}</DetailItem>
+            <DetailItem label="Due">{formatDate(preview.start)}</DetailItem>
+            <DetailItem label="Period start">{formatDate(preview.start)}</DetailItem>
+            <DetailItem label="Period end">{formatDate(preview.end)}</DetailItem>
+          </DetailGrid>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+            <Button disabled={busy} onClick={() => issue(preview.start)}>{busy ? "Generating…" : "Generate invoice"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

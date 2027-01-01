@@ -23,6 +23,14 @@ export async function fetchAdminSubscriptions(
 }
 
 export async function fetchAdminSubscription(ulid: string): Promise<AdminSubscription> {
-  const { data } = await api.get<{ data: AdminSubscription }>(`/admin/subscriptions/${ulid}`);
+  const { data } = await api.get<{ data: AdminSubscription; renewal: AdminSubscription['renewal'] }>(`/admin/subscriptions/${ulid}`);
+  return { ...data.data, renewal: data.renewal };
+}
+
+export async function generateRenewal(ulid: string, expectedStart: string) {
+  const { data } = await api.post<{ data: { ulid: string; status: string } }>(
+    `/admin/subscriptions/${ulid}/renewal-invoice`,
+    { expected_period_start: expectedStart },
+  );
   return data.data;
 }

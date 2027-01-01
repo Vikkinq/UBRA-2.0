@@ -17,7 +17,26 @@ class InvoiceService
 {
     public function __construct(private readonly ReferenceCodeService $referenceCodes) {}
 
-    public function createInitial(Subscription $subscription, ?User $recordedBy = null): Invoice
+    public function createRenewal(Subscription $subscription, CarbonInterface $start, CarbonInterface $end, User $actor, string $subtotal): Invoice
+    {
+        return $subscription->invoices()->create([
+            'invoice_code' => $this->referenceCodes->next('invoice', 'INV'),
+            'user_id' => $subscription->user_id,
+            'plan_id' => $subscription->plan_id,
+            'type' => InvoiceType::Renewal,
+            'billing_cycle' => $subscription->billing_cycle,
+            'period_starts' => $start,
+            'period_ends' => $end,
+            'subtotal' => $subtotal,
+            'total' => $subtotal,
+            'status' => InvoiceStatus::Pending,
+            'issued_at' => now(),
+            'due_at' => $start,
+            'recorded_by' => $actor->id,
+        ]);
+    }
+
+    public function createInitial(Subscription $subscription, ?User $recordedBy = null, ?CarbonInterface $due = null): Invoice
     {
         $invoice = new Invoice([
             'invoice_code' => $this->referenceCodes->next('invoice', 'INV'),
@@ -32,13 +51,13 @@ class InvoiceService
             'recorded_by' => $recordedBy?->id,
         ]);
 
-        return $this->refreshFromSubscription($invoice, $subscription);
+        return $this->refreshFromSubscription($invoice, $subscription, $due);
     }
 
     /**
      * Copy plan, cycle, period and amount from the subscription onto an unsettled invoice.
      */
-    public function refreshFromSubscription(Invoice $invoice, Subscription $subscription): Invoice
+    public function refreshFromSubscription(Invoice $invoice, Subscription $subscription, ?CarbonInterface $due = null): Invoice
     {
         $invoice->fill([
             'plan_id' => $subscription->plan_id,
@@ -47,12 +66,12 @@ class InvoiceService
             'period_ends' => $subscription->period_ends,
             'subtotal' => $subscription->amount,
             'total' => $subscription->amount,
-            'due_at' => $subscription->trial_ends_at ?? $subscription->period_starts ?? now(),
+            'due_at' => $subscription->trial_ends_at ?? $subscription->period_starts ?? $due ?? now(),
         ]);
         $invoice->save();
 
         if (Invoice::toCents($invoice->total) <= 0) {
-            $this->settle($invoice, InvoiceStatus::Paid, now());
+            $this->settle($invoice, InvoiceStatus::Paid, now(), $subscription);
         }
 
         return $invoice;
@@ -61,12 +80,19 @@ class InvoiceService
     public function cancel(Invoice $invoice, User $recordedBy, ?string $reason = null): Invoice
     {
         return DB::transaction(function () use ($invoice, $recordedBy, $reason): Invoice {
-            /** @var Invoice $invoice */
-            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            $locked = $this->lockForBillingWrite($invoice);
+            $subscription = $locked['subscription'];
+            $invoice = $locked['invoice'];
 
             if (! $invoice->status->isOpen()) {
                 throw ValidationException::withMessages([
                     'invoice' => ['Only unpaid invoices can be cancelled.'],
+                ]);
+            }
+
+            if ($invoice->balanceInCents() <= 0) {
+                throw ValidationException::withMessages([
+                    'invoice' => ['This invoice has no outstanding balance to cancel.'],
                 ]);
             }
 
@@ -83,9 +109,7 @@ class InvoiceService
                 'notes' => $this->appendNote($invoice->notes, $reason),
             ]);
 
-            $subscription = $invoice->subscription;
-
-            if ($invoice->type === InvoiceType::Initial && $subscription?->status === SubscriptionStatus::Pending) {
+            if ($invoice->type === InvoiceType::Initial && $subscription->status === SubscriptionStatus::Pending) {
                 $subscription->update([
                     'status' => SubscriptionStatus::Cancelled,
                     'cancelled_at' => now(),
@@ -99,12 +123,25 @@ class InvoiceService
     public function waive(Invoice $invoice, User $recordedBy, ?string $notes = null): Invoice
     {
         return DB::transaction(function () use ($invoice, $recordedBy, $notes): Invoice {
-            /** @var Invoice $invoice */
-            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            $locked = $this->lockForBillingWrite($invoice);
+            $subscription = $locked['subscription'];
+            $invoice = $locked['invoice'];
 
             if (! $invoice->status->isOpen()) {
                 throw ValidationException::withMessages([
                     'invoice' => ['Only unpaid invoices can be waived.'],
+                ]);
+            }
+
+            if ($invoice->balanceInCents() <= 0) {
+                throw ValidationException::withMessages([
+                    'invoice' => ['This invoice has no outstanding balance to waive.'],
+                ]);
+            }
+
+            if ($invoice->type === InvoiceType::Initial && $invoice->period_starts === null) {
+                throw ValidationException::withMessages([
+                    'invoice' => ['Prepaid activation requires full payment. Cancel this invoice instead of waiving it.'],
                 ]);
             }
 
@@ -113,23 +150,52 @@ class InvoiceService
                 'notes' => $this->appendNote($invoice->notes, $notes),
             ]);
 
-            return $this->settle($invoice, InvoiceStatus::Waived, now());
+            return $this->settle($invoice, InvoiceStatus::Waived, now(), $subscription);
         });
+    }
+
+    /**
+     * Lock a billing subscription before locking its invoice to keep a consistent billing lock order.
+     *
+     * @return array{subscription: Subscription, invoice: Invoice}
+     */
+    public function lockForBillingWrite(Invoice $invoice): array
+    {
+        $invoiceReference = Invoice::query()
+            ->select(['id', 'subscription_id'])
+            ->findOrFail($invoice->id);
+
+        $subscription = Subscription::query()
+            ->lockForUpdate()
+            ->findOrFail($invoiceReference->subscription_id);
+
+        $lockedInvoice = Invoice::query()
+            ->whereKey($invoiceReference->id)
+            ->where('subscription_id', $subscription->id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        return [
+            'subscription' => $subscription,
+            'invoice' => $lockedInvoice,
+        ];
     }
 
     /**
      * Close the invoice as paid or waived and activate its subscription if it was waiting on payment.
      * Suspended and cancelled subscriptions are never lifted here.
      */
-    public function settle(Invoice $invoice, InvoiceStatus $status, CarbonInterface $paidAt): Invoice
-    {
+    public function settle(
+        Invoice $invoice,
+        InvoiceStatus $status,
+        CarbonInterface $paidAt,
+        Subscription $subscription,
+    ): Invoice {
         $invoice->status = $status;
         $invoice->paid_at = $paidAt;
         $invoice->save();
 
-        $subscription = $invoice->subscription;
-
-        if ($subscription?->status === SubscriptionStatus::Pending) {
+        if ($invoice->type === InvoiceType::Initial && $subscription->status === SubscriptionStatus::Pending) {
             $subscription->update(['status' => SubscriptionStatus::Active]);
         }
 

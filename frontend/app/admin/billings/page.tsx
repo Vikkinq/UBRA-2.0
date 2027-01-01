@@ -16,7 +16,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getApiErrorMessage } from "@/components/Toast";
 import { fetchAdminInvoices } from "@/lib/api/admin-billing";
 import { formatInvoiceStatus, formatInvoiceType, invoiceStatusLabels, invoiceTypeLabels } from "@/lib/billing-format";
-import { formatDate, getInitials } from "@/lib/format";
+import { formatBillingDate as formatDate } from "@/lib/subscription-period";
+import { getInitials } from "@/lib/format";
 import { formatPlanMoney } from "@/lib/plan-format";
 import type { AdminInvoice, InvoiceStatusValue, InvoiceTypeValue } from "@/lib/types/admin-billing";
 import type { PaginationMeta } from "@/lib/types/job-applications";

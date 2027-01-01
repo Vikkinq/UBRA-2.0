@@ -151,7 +151,7 @@ class User extends Authenticatable
             return null;
         }
 
-        if ($subscription->period_ends !== null && $subscription->period_ends->isPast()) {
+        if ($subscription->period_ends !== null && $subscription->period_ends->lte(now(config('app.timezone')))) {
             return null;
         }
 

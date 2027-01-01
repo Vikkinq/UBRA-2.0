@@ -22,8 +22,8 @@ export async function fetchAdminUsers(params: AdminUsersListParams = {}): Promis
 }
 
 export async function fetchAdminUser(ulid: string): Promise<AdminUser> {
-  const { data } = await api.get<{ data: AdminUser }>(`/admin/users/${ulid}`);
-  return data.data;
+  const { data } = await api.get<{ data: AdminUser; upgrade_window: AdminUser['upgrade_window'] }>(`/admin/users/${ulid}`);
+  return { ...data.data, upgrade_window: data.upgrade_window };
 }
 
 export async function fetchAdminRoleOptions(): Promise<AdminRoleOption[]> {
@@ -82,14 +82,17 @@ export async function updateAdminUser(ulid: string, payload: Partial<AdminUserFo
     && payload.plan_id !== undefined
     && payload.billing_cycle
     && payload.period_starts
+    && payload.subscription_baseline !== undefined
   ) {
     body.plan_id = Number(payload.plan_id);
     body.billing_cycle = payload.billing_cycle;
     body.period_starts = payload.period_starts;
+    body.subscription_baseline = payload.subscription_baseline;
   } else {
     delete body.plan_id;
     delete body.billing_cycle;
     delete body.period_starts;
+    delete body.subscription_baseline;
   }
 
   const { data } = await api.put<{ data: AdminUser }>(`/admin/users/${ulid}`, body);

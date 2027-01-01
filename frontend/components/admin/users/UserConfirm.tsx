@@ -4,10 +4,11 @@ import { formatPlanMoney } from "@/lib/plan-format";
 import {
   calculatePeriodEnd,
   formatBillingCycleLabel,
+  getBillingAnchorDateForPreview,
 } from "@/lib/subscription-period";
 import { formatPaymentMethod } from "@/lib/billing-format";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
-import { hasSubscriptionRole } from "@/lib/types/admin-users";
+import { hasSubscriptionRole, upgradePreview, usesPaymentStart } from "@/lib/types/admin-users";
 
 function display(value: string | null | undefined, fallback = "—") {
   const trimmed = value?.trim();
@@ -28,13 +29,27 @@ function subscriptionAmount(values: AdminUserFormValues, planOptions: AdminSubsc
 
 function subscriptionSummary(values: AdminUserFormValues, planOptions: AdminSubscriptionPlanOption[]) {
   const amount = subscriptionAmount(values, planOptions);
-  const periodEnd = calculatePeriodEnd(values.period_starts, values.billing_cycle, amount);
+  const prepaid = usesPaymentStart(values, planOptions.find((plan) => plan.id === values.plan_id), amount);
+  const start = prepaid ? (values.record_payment ? values.payment_paid_at : "") : values.period_starts;
+  const upgrade = upgradePreview(values, planOptions);
+  const periodEnd = upgrade ? values.subscription_baseline?.period_ends : calculatePeriodEnd(
+    start,
+    values.billing_cycle,
+    amount,
+    prepaid ? start : getBillingAnchorDateForPreview(
+      start,
+      values.subscription_baseline?.period_starts ?? null,
+      values.subscription_baseline?.billing_anchor_date ?? null,
+    ),
+  );
 
   return [
     `Plan: ${planLabel(values.plan_id, planOptions)}`,
     `Frequency: ${formatBillingCycleLabel(values.billing_cycle)}`,
     `Amount: ${formatPlanMoney(amount)}`,
-    `Period: ${values.period_starts || "—"} → ${periodEnd ?? "No expiry"}`,
+    ...(upgrade && "amount" in upgrade ? [`Effective immediately · Estimated charge at renewal: ${formatPlanMoney(upgrade.amount)}`] : []),
+    ...(prepaid ? [`Payment due: ${values.period_starts}`] : []),
+    prepaid && !start ? "Coverage starts on full payment" : `Period: ${start || "—"} → ${periodEnd ?? "No expiry"}`,
   ].join(" · ");
 }
 
@@ -114,14 +129,17 @@ export function getUserFormChanges(
   const subscriptionChanged = subscriptionKeys.some((key) => baseline[key] !== values[key]);
 
   if (hasSubscriptionRole(values.role)) {
-    if (subscriptionChanged) {
+    const shouldSyncSubscription =
+      !hasSubscriptionRole(baseline.role) || !baseline.subscription_baseline || subscriptionChanged;
+
+    if (shouldSyncSubscription) {
       changes.push({
         label: "Subscription",
-        before: subscriptionSummary(baseline, planOptions),
+        before: baseline.subscription_baseline
+          ? subscriptionSummary(baseline, planOptions)
+          : "No current subscription",
         after: subscriptionSummary(values, planOptions),
       });
-    } else {
-      unchanged.push({ label: "Subscription", value: subscriptionSummary(values, planOptions) });
     }
   }
 

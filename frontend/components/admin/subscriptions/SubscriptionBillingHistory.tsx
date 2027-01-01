@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getApiErrorMessage } from "@/components/Toast";
 import { fetchAdminInvoices, fetchAdminPayments } from "@/lib/api/admin-billing";
 import { formatInvoiceStatus, formatInvoiceType, formatPaymentMethod } from "@/lib/billing-format";
-import { formatDate } from "@/lib/format";
+import { formatBillingDate as formatDate } from "@/lib/subscription-period";
 import { formatPlanMoney } from "@/lib/plan-format";
 import type { AdminInvoice, AdminPayment } from "@/lib/types/admin-billing";
 

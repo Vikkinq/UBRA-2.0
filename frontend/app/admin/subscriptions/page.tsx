@@ -17,7 +17,8 @@ import { fetchAdminSubscriptions } from "@/lib/api/admin-subscriptions";
 import { getApiErrorMessage } from "@/components/Toast";
 import { hasPermission } from "@/lib/has-permission";
 import { useUser } from "@/lib/session";
-import { formatDate, getInitials } from "@/lib/format";
+import { formatBillingDate as formatDate } from "@/lib/subscription-period";
+import { getInitials } from "@/lib/format";
 import {
   formatSubscriptionAmount,
   formatSubscriptionBillingCycle,
@@ -214,7 +215,7 @@ export default function AdminSubscriptionsPage() {
                     {formatDate(row.period_starts)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {row.period_ends ? formatDate(row.period_ends) : "No expiry"}
+                    {row.period_ends ? formatDate(row.period_ends) : Number(row.amount) > 0 ? "Unconfirmed" : "No expiry"}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={subscriptionStatusBadgeLabel(row.status)} />
