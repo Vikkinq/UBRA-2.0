@@ -1,3 +1,5 @@
+> Root agent guardrails in [`../AGENTS.md`](../AGENTS.md) also apply to work in this repo.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

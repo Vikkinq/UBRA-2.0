@@ -46,6 +46,13 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  --animate-skeleton-shimmer: skeleton-shimmer 2.1s ease-in-out infinite;
+  --animate-skeleton-breathe: skeleton-breathe 2.6s ease-in-out infinite;
+  --animate-skeleton-enter: skeleton-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-skeleton-row-in: skeleton-row-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-skeleton-exit: skeleton-exit 0.26s ease-in both;
+  --animate-content-reveal: content-reveal 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 :root {
@@ -89,6 +96,9 @@
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.541 0.281 293.009);
+
+  --skeleton-shine: oklch(1 0 0 / 0.65);
+  --skeleton-shine-mid: oklch(1 0 0 / 0.35);
 }
 
 .dark {
@@ -131,6 +141,84 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.274 0.006 286.033);
   --sidebar-ring: oklch(0.606 0.25 292.717);
+
+  --skeleton-shine: oklch(1 0 0 / 0.14);
+  --skeleton-shine-mid: oklch(1 0 0 / 0.08);
+}
+
+/* =========================================================
+   Keyframes
+   ========================================================= */
+
+/* While loading */
+@keyframes skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes skeleton-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skeleton-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Delay before the skeleton appears (avoids a flash on fast navigations) */
+@keyframes skeleton-delayed-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* When loading is done */
+@keyframes skeleton-exit {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+    filter: blur(2px);
+  }
+}
+
+@keyframes content-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
 }
 
 @layer base {
@@ -142,5 +230,92 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+@layer components {
+  /* ---------- Skeleton block: breathing + shimmer sweep ---------- */
+  .skeleton-shine {
+    animation: var(--animate-skeleton-breathe);
+  }
+
+  .skeleton-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      105deg,
+      transparent 0%,
+      transparent 38%,
+      var(--skeleton-shine-mid) 46%,
+      var(--skeleton-shine) 50%,
+      var(--skeleton-shine-mid) 54%,
+      transparent 62%,
+      transparent 100%
+    );
+    animation: var(--animate-skeleton-shimmer);
+    pointer-events: none;
+  }
+
+  /* ---------- Stagger the direct children of a page skeleton ---------- */
+  .skeleton-loader-stagger > * {
+    animation: skeleton-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .skeleton-loader-stagger > *:nth-child(1) {
+    animation-delay: 0ms;
+  }
+  .skeleton-loader-stagger > *:nth-child(2) {
+    animation-delay: 55ms;
+  }
+  .skeleton-loader-stagger > *:nth-child(3) {
+    animation-delay: 110ms;
+  }
+  .skeleton-loader-stagger > *:nth-child(4) {
+    animation-delay: 165ms;
+  }
+
+  /* ---------- Hold the skeleton back ~150ms so fast loads never flash it ---------- */
+  .skeleton-delayed {
+    opacity: 0;
+    animation: skeleton-delayed-in 0.2s ease-out 0.15s forwards;
+  }
+
+  /* ---------- Loading done: skeleton leaves, content arrives ---------- */
+  .skeleton-exit {
+    animation: var(--animate-skeleton-exit);
+    pointer-events: none;
+  }
+
+  .content-reveal {
+    animation: var(--animate-content-reveal);
+    animation-delay: calc(var(--i, 0) * 45ms);
+  }
+
+  /* ---------- Accessibility ---------- */
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton-shine {
+      animation: none;
+    }
+
+    .skeleton-shine::after {
+      animation: none;
+      opacity: 0;
+    }
+
+    .skeleton-loader-stagger > *,
+    .animate-skeleton-enter,
+    .animate-skeleton-row-in,
+    .skeleton-exit,
+    .content-reveal {
+      animation: none !important;
+    }
+
+    .skeleton-delayed {
+      animation: none;
+      opacity: 1;
+    }
   }
 }

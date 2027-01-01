@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Briefcase, ChevronLeft, LogOut } from "lucide-react";
 
 import {
@@ -18,14 +19,15 @@ import {
 } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ConfirmLogoutModal } from "@/components/modals/ConfirmLogoutModal";
 import { navItems } from "@/lib/nav-items";
+import { logoutSession } from "@/lib/logout";
 import { cn } from "@/lib/utils";
 
 interface AppUser {
-  id: string | number;
+  ulid: string;
   name: string;
   email: string;
-  role: string;
 }
 
 function getInitials(name?: string) {
@@ -41,6 +43,32 @@ function getInitials(name?: string) {
 
 export function AppSidebar({ user }: { user?: AppUser | null }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function handleLogoutConfirm() {
+    setLogoutLoading(true);
+    setLogoutError(null);
+
+    try {
+      await logoutSession();
+      setLogoutOpen(false);
+      router.push("/login");
+      router.refresh();
+    } catch (err) {
+      setLogoutError(err instanceof Error ? err.message : "Could not log out. Please try again.");
+    } finally {
+      setLogoutLoading(false);
+    }
+  }
+
+  function handleLogoutOpenChange(open: boolean) {
+    if (logoutLoading) return;
+    setLogoutOpen(open);
+    if (!open) setLogoutError(null);
+  }
 
   return (
     <Sidebar collapsible="icon">
@@ -94,14 +122,27 @@ export function AppSidebar({ user }: { user?: AppUser | null }) {
             </SidebarMenuButton>
           </SidebarMenuItem>
 
-          <SidebarMenuItem className="group-data-[collapsible=icon]:hidden hover:cursor-pointer">
-            <SidebarMenuButton className="text-muted-foreground">
+          <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
+            <SidebarMenuButton
+              type="button"
+              className="text-muted-foreground"
+              onClick={() => setLogoutOpen(true)}
+            >
               <LogOut />
               <span>Log out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
+
+      <ConfirmLogoutModal
+        open={logoutOpen}
+        onOpenChange={handleLogoutOpenChange}
+        userName={user?.name}
+        onConfirm={handleLogoutConfirm}
+        isLoading={logoutLoading}
+        error={logoutError}
+      />
 
       <SidebarEdgeToggle />
     </Sidebar>

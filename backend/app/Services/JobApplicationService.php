@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\JobApplication;
 use App\Models\MdApplicationStatus;
-use App\Models\MdCompany;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -78,14 +77,11 @@ class JobApplicationService
      */
     private function resolveCompany(array $data): array
     {
-        if (empty($data['company_id']) && ! empty($data['company_name'])) {
-            $company = MdCompany::query()->firstOrCreate(
-                ['name' => trim($data['company_name'])],
-                ['industry_id' => $data['industry_id'] ?? null]
-            );
-
-            $data['company_id'] = $company->id;
+        if (! empty($data['company_id'])) {
             $data['company_name'] = null;
+        } elseif (! empty($data['company_name'])) {
+            $data['company_name'] = trim($data['company_name']);
+            $data['company_id'] = null;
         }
 
         unset($data['industry_id']);

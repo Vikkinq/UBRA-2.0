@@ -6,10 +6,18 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Eye, Plus, RotateCcw } from "lucide-react";
 
 import { AppHeader } from "@/components/AppHeader";
+import { AppPagination } from "@/components/AppPagination";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormModal } from "@/components/FormModal";
 import { emptyInterviewFormValues, InterviewFormFields, type InterviewFormValues } from "@/components/app/interviews/InterviewFormFields";
-import { getInterviewSummaryFields } from "@/components/app/interviews/InterviewConfirm";
+import {
+  getInterviewDraftItemName,
+  getInterviewFormChanges,
+  getInterviewFormSummaryFields,
+  getInterviewSummaryFields,
+} from "@/components/app/interviews/InterviewConfirm";
+import { ConfirmCreateModal } from "@/components/modals/ConfirmCreateModal";
+import { ConfirmUpdateModal } from "@/components/modals/ConfirmUpdateModal";
 import { InterviewQuickView } from "@/components/app/interviews/InterviewQuickView";
 import { notify, getApiErrorMessage } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
@@ -94,14 +102,17 @@ function InterviewsPageContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formValues, setFormValues] = useState<InterviewFormValues>(emptyInterviewFormValues);
   const [formError, setFormError] = useState<string | null>(null);
-  const [editingInterviewId, setEditingInterviewId] = useState<number | null>(null);
-  const [quickViewId, setQuickViewId] = useState<number | null>(null);
+  const [editingInterviewId, setEditingInterviewId] = useState<string | null>(null);
+  const [quickViewId, setQuickViewId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobInterview | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [restoreQuickViewAfterDelete, setRestoreQuickViewAfterDelete] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [editBaseline, setEditBaseline] = useState<InterviewFormValues | null>(null);
 
   function updateDateParam(date: string | null) {
     const params = new URLSearchParams(searchParams.toString());
@@ -205,7 +216,7 @@ function InterviewsPageContent() {
 
   const calendarDays = useMemo(() => getCalendarDays(visibleMonth), [visibleMonth]);
   const todayKey = getLocalDateKey(new Date());
-  const quickViewInterview = interviews.find((interview) => interview.id === quickViewId) ?? null;
+  const quickViewInterview = interviews.find((interview) => interview.ulid === quickViewId) ?? null;
 
   function changeMonth(amount: number) {
     setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + amount, 1));
@@ -213,18 +224,24 @@ function InterviewsPageContent() {
     setListPage(1);
   }
 
+  const isEditMode = editingInterviewId !== null;
+  const interviewFormChanges =
+    isEditMode && editBaseline ? getInterviewFormChanges(editBaseline, formValues, applications) : { changes: [], unchanged: [] };
+
   function openCreateModal() {
     const defaultDate = selectedDate ?? "";
-    setFormValues({ ...emptyInterviewFormValues, jobApplicationId: applications[0] ? String(applications[0].id) : "", date: defaultDate });
+    setFormValues({ ...emptyInterviewFormValues, jobApplicationId: applications[0] ? applications[0].ulid : "", date: defaultDate });
     setFormError(null);
+    setEditBaseline(null);
+    setConfirmError(null);
     setEditingInterviewId(null);
     setIsModalOpen(true);
   }
 
   function openEditModal(interview: JobInterview) {
     const scheduled = getLocalDateTimeInputs(interview.scheduled_at);
-    setFormValues({
-      jobApplicationId: String(interview.job_application_id),
+    const baseline: InterviewFormValues = {
+      jobApplicationId: interview.job_application.ulid,
       interviewType: interview.interview_type ?? "",
       roundName: interview.round_name ?? "",
       date: scheduled.date,
@@ -235,18 +252,34 @@ function InterviewsPageContent() {
       interviewerName: interview.interviewer_name ?? "",
       notes: interview.notes ?? "",
       outcome: interview.outcome ?? "",
-    });
-    setEditingInterviewId(interview.id);
+    };
+    setFormValues(baseline);
+    setEditBaseline(baseline);
+    setEditingInterviewId(interview.ulid);
     setQuickViewId(null);
     setFormError(null);
+    setConfirmError(null);
     setIsModalOpen(true);
   }
 
   function handleModalOpenChange(open: boolean) {
     setIsModalOpen(open);
-    if (!open && editingInterviewId !== null) {
+    if (!open && !isConfirmOpen && editingInterviewId !== null) {
       setQuickViewId(editingInterviewId);
       setEditingInterviewId(null);
+      setEditBaseline(null);
+    }
+    if (!open && !isConfirmOpen) {
+      setEditBaseline(null);
+    }
+  }
+
+  function handleConfirmOpenChange(open: boolean) {
+    if (isSubmitting) return;
+    setIsConfirmOpen(open);
+    if (!open) {
+      setConfirmError(null);
+      setIsModalOpen(true);
     }
   }
 
@@ -260,7 +293,7 @@ function InterviewsPageContent() {
 
   function handleDeleteDialogOpenChange(open: boolean) {
     setIsDeleteOpen(open);
-    if (!open && deleteTarget && restoreQuickViewAfterDelete) setQuickViewId(deleteTarget.id);
+    if (!open && deleteTarget && restoreQuickViewAfterDelete) setQuickViewId(deleteTarget.ulid);
   }
 
   async function handleDeleteInterview() {
@@ -268,7 +301,7 @@ function InterviewsPageContent() {
     setIsDeleting(true);
     setDeleteError(null);
     try {
-      await api.delete(`/job-interviews/${deleteTarget.id}`);
+      await api.delete(`/job-interviews/${deleteTarget.ulid}`);
       const itemName = `${getCompanyDisplayName(deleteTarget.job_application)} · ${deleteTarget.job_application.job_title}`;
       if (interviews.length === 1 && listPage > 1) setListPage((page) => page - 1);
       setRestoreQuickViewAfterDelete(false);
@@ -283,7 +316,7 @@ function InterviewsPageContent() {
     }
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleFormSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
@@ -292,11 +325,25 @@ function InterviewsPageContent() {
       return;
     }
 
+    if (isEditMode && editBaseline) {
+      const { changes } = getInterviewFormChanges(editBaseline, formValues, applications);
+      if (changes.length === 0) {
+        notify.info("No changes", { description: "Update one or more fields before saving." });
+        return;
+      }
+    }
+
+    setConfirmError(null);
+    setIsModalOpen(false);
+    setIsConfirmOpen(true);
+  }
+
+  async function handleConfirmSave() {
     setIsSubmitting(true);
-    const application = applications.find((item) => String(item.id) === formValues.jobApplicationId);
+    setConfirmError(null);
+    const application = applications.find((item) => item.ulid === formValues.jobApplicationId);
 
     try {
-      // Keep the selected wall-clock time intact. Laravel's datetime cast parses this in app timezone.
       const scheduledAt = formValues.date && formValues.time ? `${formValues.date} ${formValues.time}:00` : null;
       const payload = {
         interview_type: formValues.interviewType.trim() || null,
@@ -314,8 +361,10 @@ function InterviewsPageContent() {
         const interviewId = editingInterviewId;
         const response = await api.put(`/job-interviews/${interviewId}`, payload);
         const saved: JobInterview = response.data?.data ?? response.data;
-        setInterviews((rows) => rows.map((interview) => (interview.id === interviewId ? saved : interview)));
+        setInterviews((rows) => rows.map((interview) => (interview.ulid === interviewId ? saved : interview)));
         setEditingInterviewId(null);
+        setEditBaseline(null);
+        setIsConfirmOpen(false);
         setIsModalOpen(false);
         setQuickViewId(interviewId);
         notify.edit("Interview Updated", {
@@ -325,8 +374,9 @@ function InterviewsPageContent() {
       } else {
         await api.post("/job-interviews", {
           ...payload,
-          job_application_id: Number(formValues.jobApplicationId),
+          job_application_ulid: formValues.jobApplicationId,
         });
+        setIsConfirmOpen(false);
         setIsModalOpen(false);
         setListPage(1);
         notify.create("Interview Added", {
@@ -337,7 +387,7 @@ function InterviewsPageContent() {
 
       setRefreshKey((key) => key + 1);
     } catch (err) {
-      setFormError(getApiErrorMessage(err));
+      setConfirmError(getApiErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -422,7 +472,7 @@ function InterviewsPageContent() {
                     <div className="mt-1 space-y-1">
                       {dayInterviews.slice(0, 2).map((interview) => (
                         <div
-                          key={interview.id}
+                          key={interview.ulid}
                           className={`truncate rounded px-1 py-0.5 text-[10px] leading-4 sm:text-xs ${isSelected ? "bg-primary/15 text-primary" : "bg-violet-500/10 text-violet-700 dark:text-violet-300"}`}
                         >
                           {interview.scheduled_at ? formatTime(interview.scheduled_at) : ""} {getCompanyDisplayName(interview.job_application)}
@@ -515,7 +565,7 @@ function InterviewsPageContent() {
                 </TableHeader>
                 <TableBody>
                   {displayedInterviews.map((interview) => (
-                    <TableRow key={interview.id}>
+                    <TableRow key={interview.ulid}>
                       <TableCell className="align-top">
                         {interview.scheduled_at ? (
                           <>
@@ -544,7 +594,7 @@ function InterviewsPageContent() {
                           size="icon"
                           className="size-8"
                           aria-label={`View ${interview.round_name || "interview"}`}
-                          onClick={() => setQuickViewId(interview.id)}
+                          onClick={() => setQuickViewId(interview.ulid)}
                         >
                           <Eye className="size-4" />
                         </Button>
@@ -558,24 +608,13 @@ function InterviewsPageContent() {
               )}
             </div>
           )}
-          {!loading && listMeta && listMeta.lastPage > 1 && (
-            <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
-              <p className="text-xs text-muted-foreground">
-                Showing {listMeta.from ?? 0}–{listMeta.to ?? 0} of {listMeta.total}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" disabled={listPage <= 1} onClick={() => setListPage((page) => page - 1)}>
-                  Previous
-                </Button>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {listMeta.currentPage} / {listMeta.lastPage}
-                </span>
-                <Button variant="outline" size="sm" disabled={listPage >= listMeta.lastPage} onClick={() => setListPage((page) => page + 1)}>
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
+          <AppPagination
+            meta={listMeta}
+            onPageChange={setListPage}
+            noun="interview"
+            loading={loading}
+            className="bg-transparent"
+          />
         </section>
       </div>
 
@@ -587,7 +626,7 @@ function InterviewsPageContent() {
           editingInterviewId !== null ? "Update the schedule and details for this interview." : "Add the schedule and details for an application interview."
         }
         submitLabel={editingInterviewId !== null ? "Save changes" : "Save interview"}
-        onSubmit={handleSubmit}
+        onSubmit={handleFormSubmit}
         isSubmitting={isSubmitting}
         className="max-h-[90svh] overflow-y-auto"
       >
@@ -601,6 +640,32 @@ function InterviewsPageContent() {
       </FormModal>
 
       <InterviewQuickView interview={quickViewInterview} onClose={() => setQuickViewId(null)} onEdit={openEditModal} onDelete={openDeleteDialog} />
+
+      {isEditMode ? (
+        <ConfirmUpdateModal
+          open={isConfirmOpen}
+          onOpenChange={handleConfirmOpenChange}
+          entity="Interview"
+          itemName={getInterviewDraftItemName(formValues, applications) ?? undefined}
+          changes={interviewFormChanges.changes}
+          unchanged={interviewFormChanges.unchanged}
+          onConfirm={handleConfirmSave}
+          isLoading={isSubmitting}
+          error={confirmError}
+        />
+      ) : (
+        <ConfirmCreateModal
+          open={isConfirmOpen}
+          onOpenChange={handleConfirmOpenChange}
+          entity="Interview"
+          itemName={getInterviewDraftItemName(formValues, applications) ?? undefined}
+          fields={getInterviewFormSummaryFields(formValues, applications)}
+          onConfirm={handleConfirmSave}
+          isLoading={isSubmitting}
+          error={confirmError}
+          confirmLabel="Save interview"
+        />
+      )}
 
       {deleteTarget && (
         <ConfirmDialog

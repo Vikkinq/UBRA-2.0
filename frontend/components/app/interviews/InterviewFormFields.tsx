@@ -63,7 +63,7 @@ export function InterviewFormFields({ values, onChange, applications, isEditing,
             Select an application
           </option>
           {applications.map((application) => (
-            <option key={application.id} value={application.id}>
+            <option key={application.ulid} value={application.ulid}>
               {getCompanyDisplayName(application)} — {application.job_title}
             </option>
           ))}

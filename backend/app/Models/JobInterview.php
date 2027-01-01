@@ -2,12 +2,25 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAuthenticatedUser;
+use App\Models\Concerns\HasPublicUlid;
+use App\Models\Scopes\OwnedJobInterviewScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Builder;
 
 class JobInterview extends Model
 {
+    use BelongsToAuthenticatedUser, HasPublicUlid;
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'id',
+        'user_id',
+        'job_application_id',
+    ];
+
     protected $fillable = [
         'user_id',
         'job_application_id',
@@ -40,9 +53,8 @@ class JobInterview extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function scopeOwnedBy(Builder $query, int $userId): Builder
+    protected static function booted(): void
     {
-        return $query->where('user_id', $userId)
-            ->whereHas('jobApplication', fn ($q) => $q->where('user_id', $userId));
+        static::addGlobalScope(new OwnedJobInterviewScope);
     }
 }

@@ -2,26 +2,27 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\JsonResponse;
-use Illuminate\Database\Eloquent\Builder;
-
-use Illuminate\Http\Request;
 use App\Http\Requests\JobApplication\JobApplicationStoreRequest;
 use App\Http\Requests\JobApplication\JobApplicationUpdateRequest;
 use App\Http\Requests\JobApplication\JobApplicationUpdateStatusRequest;
-
 use App\Models\JobApplication;
 use App\Models\MdApplicationStatus;
-use App\Models\MdEmploymentType;
-use App\Models\MdJobSource;
-use App\Models\MdIndustry;
 use App\Models\MdCompany;
+use App\Models\MdEmploymentType;
+use App\Models\MdIndustry;
+use App\Models\MdJobSource;
 use App\Services\JobApplicationService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class JobApplicationController extends Controller
 {
     public function __construct(private readonly JobApplicationService $applications)
     {
+        $this->authorizeResource(JobApplication::class, 'jobApplication', [
+            'except' => ['updateStatus'],
+        ]);
     }
 
     //
@@ -156,29 +157,36 @@ class JobApplicationController extends Controller
     public function store(JobApplicationStoreRequest $request)
     {
         $jobApplication = $this->applications->create($request->user(), $request->validated());
- 
+
         return response()->json($jobApplication->load(self::RESPONSE_RELATIONS), 201);
     }
 
     public function show(JobApplication $jobApplication)
     {
-        $this->authorizeOwnership($jobApplication);
-
-        return $jobApplication->load(['company', 'status', 'employmentType', 'source', 'interviews', 'documents']);
+        return $jobApplication->load([
+            'company',
+            'status',
+            'employmentType',
+            'source',
+            'interviews' => fn ($query) => $query->orderBy('scheduled_at')->orderBy('id'),
+            'documents' => fn ($query) => $query->orderByDesc('created_at'),
+            'history' => fn ($query) => $query
+                ->orderByDesc('changed_at')
+                ->orderByDesc('id')
+                ->with(['fromStatus:id,name', 'toStatus:id,name']),
+        ]);
     }
 
     public function update(JobApplicationUpdateRequest $request, JobApplication $jobApplication)
     {
-        $this->authorizeOwnership($jobApplication);
- 
         $jobApplication = $this->applications->update($jobApplication, $request->validated());
- 
+
         return $jobApplication->load(self::RESPONSE_RELATIONS);
     }
 
-    public function updateStatus(JobApplicationUpdateStatusRequest $request, JobApplication $jobApplication) 
+    public function updateStatus(JobApplicationUpdateStatusRequest $request, JobApplication $jobApplication)
     {
-        $this->authorizeOwnership($jobApplication);
+        $this->authorize('update', $jobApplication);
 
         $jobApplication = $this->applications->changeStatus($jobApplication, (int) $request->validated('status_id'));
 
@@ -187,16 +195,8 @@ class JobApplicationController extends Controller
 
     public function destroy(JobApplication $jobApplication)
     {
-        $this->authorizeOwnership($jobApplication);
-
         $jobApplication->delete();
 
         return response()->json(null, 204);
     }
-
-    protected function authorizeOwnership(JobApplication $jobApplication): void
-    {
-        abort_unless($jobApplication->user_id === request()->user()->id, 403);
-    }
-
 }

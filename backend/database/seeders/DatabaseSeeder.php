@@ -27,8 +27,11 @@ class DatabaseSeeder extends Seeder
             ApplicationStatusSeeder::class,
             EmploymentTypeSeeder::class,
             JobSourceSeeder::class,
+            RolePermissionSeeder::class,
+            PlanFeatureSeeder::class,
             UserSeeder::class,
             CompanySeeder::class,
+            SystemSettingSeeder::class,
         ]);
     }
 }
