@@ -1,5 +1,4 @@
 import type { PaginationMeta } from "@/lib/types/job-applications";
-import type { PaymentMethodValue } from "@/lib/types/admin-billing";
 import type { BillingCycleValue } from "@/lib/subscription-period";
 import { todayDateInputValue } from "@/lib/subscription-period";
 
@@ -84,11 +83,6 @@ export type AdminUserFormValues = {
   period_starts: string;
   upgrade_window?: UpgradeWindow | null;
   subscription_baseline: AdminUserSubscriptionBaseline | null;
-  record_payment: boolean;
-  payment_method: PaymentMethodValue;
-  payment_transaction_no: string;
-  payment_paid_at: string;
-  payment_notes: string;
 };
 
 export const emptyAdminUserFormValues: AdminUserFormValues = {
@@ -104,18 +98,13 @@ export const emptyAdminUserFormValues: AdminUserFormValues = {
   billing_cycle: "monthly",
   period_starts: todayDateInputValue(),
   subscription_baseline: null,
-  record_payment: false,
-  payment_method: "cash",
-  payment_transaction_no: "",
-  payment_paid_at: todayDateInputValue(),
-  payment_notes: "",
 };
 
 export function hasSubscriptionRole(role: string): boolean {
   return role === "user";
 }
 
-export function usesPaymentStart(values: AdminUserFormValues, plan: AdminSubscriptionPlanOption | null | undefined, amount: number) {
+export function requiresInitialApproval(values: AdminUserFormValues, plan: AdminSubscriptionPlanOption | null | undefined, amount: number) {
   const current = values.subscription_baseline;
   return amount > 0 && plan?.trial_days === 0 &&
     (!current || Number(current.amount) === 0 || (current.status === "pending" && !current.period_starts));

@@ -64,7 +64,7 @@ export default function AdminUserCreatePage() {
     }
   }
 
-  const canSubmit = !hasSubscriptionRole(values.role) || (values.plan_id !== "" && values.period_starts);
+  const canSubmit = !hasSubscriptionRole(values.role) || (values.plan_id !== "" && !!values.period_starts);
 
   return (
     <div>

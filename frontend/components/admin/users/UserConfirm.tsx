@@ -6,9 +6,8 @@ import {
   formatBillingCycleLabel,
   getBillingAnchorDateForPreview,
 } from "@/lib/subscription-period";
-import { formatPaymentMethod } from "@/lib/billing-format";
 import type { AdminRoleOption, AdminSubscriptionPlanOption, AdminUserFormValues } from "@/lib/types/admin-users";
-import { hasSubscriptionRole, upgradePreview, usesPaymentStart } from "@/lib/types/admin-users";
+import { hasSubscriptionRole, upgradePreview, requiresInitialApproval } from "@/lib/types/admin-users";
 
 function display(value: string | null | undefined, fallback = "—") {
   const trimmed = value?.trim();
@@ -29,14 +28,16 @@ function subscriptionAmount(values: AdminUserFormValues, planOptions: AdminSubsc
 
 function subscriptionSummary(values: AdminUserFormValues, planOptions: AdminSubscriptionPlanOption[]) {
   const amount = subscriptionAmount(values, planOptions);
-  const prepaid = usesPaymentStart(values, planOptions.find((plan) => plan.id === values.plan_id), amount);
-  const start = prepaid ? (values.record_payment ? values.payment_paid_at : "") : values.period_starts;
+  const plan = planOptions.find((row) => row.id === values.plan_id);
+  const prepaid = requiresInitialApproval(values, plan, amount);
+  const start = values.period_starts;
   const upgrade = upgradePreview(values, planOptions);
-  const periodEnd = upgrade ? values.subscription_baseline?.period_ends : calculatePeriodEnd(
+  const active = values.subscription_baseline?.status === "active" ? values.subscription_baseline : null;
+  const periodEnd = active ? active.period_ends : calculatePeriodEnd(
     start,
     values.billing_cycle,
     amount,
-    prepaid ? start : getBillingAnchorDateForPreview(
+    getBillingAnchorDateForPreview(
       start,
       values.subscription_baseline?.period_starts ?? null,
       values.subscription_baseline?.billing_anchor_date ?? null,
@@ -48,8 +49,8 @@ function subscriptionSummary(values: AdminUserFormValues, planOptions: AdminSubs
     `Frequency: ${formatBillingCycleLabel(values.billing_cycle)}`,
     `Amount: ${formatPlanMoney(amount)}`,
     ...(upgrade && "amount" in upgrade ? [`Effective immediately · Estimated charge at renewal: ${formatPlanMoney(upgrade.amount)}`] : []),
-    ...(prepaid ? [`Payment due: ${values.period_starts}`] : []),
-    prepaid && !start ? "Coverage starts on full payment" : `Period: ${start || "—"} → ${periodEnd ?? "No expiry"}`,
+    ...(prepaid ? ["Full payment and approval required"] : []),
+    prepaid && values.subscription_baseline ? "Period set at approval" : `Period: ${start || "—"} → ${periodEnd ?? "No expiry"}`,
   ].join(" · ");
 }
 
@@ -62,7 +63,6 @@ export function getUserFormSummaryFields(
     roleOptions.find((r) => r.name === values.role)?.name ?? values.role;
 
   const withSubscription = hasSubscriptionRole(values.role);
-  const withPayment = withSubscription && values.record_payment && subscriptionAmount(values, planOptions) > 0;
 
   return [
     { label: "Name", value: values.name },
@@ -71,18 +71,8 @@ export function getUserFormSummaryFields(
     { label: "Contact", value: display(values.contact) },
     { label: "Role", value: formatAdminRole(roleLabel) },
     ...(withSubscription ? [{ label: "Subscription", value: subscriptionSummary(values, planOptions) }] : []),
-    ...(withPayment ? [{ label: "Initial payment", value: paymentSummary(values, planOptions) }] : []),
     { label: "Password", value: "••••••••" },
   ];
-}
-
-function paymentSummary(values: AdminUserFormValues, planOptions: AdminSubscriptionPlanOption[]) {
-  return [
-    `Amount: ${formatPlanMoney(subscriptionAmount(values, planOptions))}`,
-    `Method: ${formatPaymentMethod(values.payment_method)}`,
-    `Paid at: ${values.payment_paid_at || "Today"}`,
-    ...(values.payment_transaction_no.trim() ? [`Ref: ${values.payment_transaction_no.trim()}`] : []),
-  ].join(" · ");
 }
 
 export function getUserFormChanges(

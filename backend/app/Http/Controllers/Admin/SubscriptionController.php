@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\SubscriptionResource;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\Admin\SubscriptionApprovalService;
 use App\Services\Admin\SubscriptionRenewalService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -72,8 +73,17 @@ class SubscriptionController extends Controller
         return response()->json(['data' => ['ulid' => $invoice->ulid, 'status' => $invoice->status->value]]);
     }
 
-    public function show(Request $request, Subscription $subscription, SubscriptionRenewalService $renewals): JsonResponse
+    public function approve(Subscription $subscription, SubscriptionApprovalService $approvals): JsonResponse
     {
+        return response()->json(['data' => new SubscriptionResource($approvals->approve($subscription))]);
+    }
+
+    public function show(
+        Request $request,
+        Subscription $subscription,
+        SubscriptionRenewalService $renewals,
+        SubscriptionApprovalService $approvals,
+    ): JsonResponse {
         $subscription->load([
             'user:id,ulid,user_code,name,email',
             'plan:id,ulid,name,slug',
@@ -81,6 +91,7 @@ class SubscriptionController extends Controller
 
         return response()->json([
             'data' => new SubscriptionResource($subscription),
+            'approval' => $approvals->preview($subscription),
             'renewal' => $request->user()->can('create.billings') ? $renewals->preview($subscription) : null,
         ]);
     }

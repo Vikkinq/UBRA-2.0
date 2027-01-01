@@ -28,6 +28,13 @@ export type RenewalPreview =
   | { start: string; end: string; amount: string; recurring: string; adjustments: UpgradeAdjustment[] };
 
 export type AdminSubscription = {
+  approval?: {
+    state: "awaiting" | "ready" | "review";
+    message: string;
+    due_on: string | null;
+    start?: string;
+    end?: string;
+  } | null;
   renewal?: RenewalPreview | null;
   ulid: string;
   subscription_code: string;

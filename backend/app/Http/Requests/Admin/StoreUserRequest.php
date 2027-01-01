@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\PaymentMethod;
 use App\Support\BillingCycle;
 use App\Support\UserAccountStatus;
 use Illuminate\Foundation\Http\FormRequest;
@@ -32,12 +31,7 @@ class StoreUserRequest extends FormRequest
             'status' => ['sometimes', 'string', Rule::in(UserAccountStatus::values())],
             'plan_id' => ['required_if:role,user', 'nullable', 'integer', 'exists:plans,id'],
             'billing_cycle' => ['required_if:role,user', 'nullable', 'string', Rule::in(BillingCycle::values())],
-            'period_starts' => ['required_if:role,user', 'nullable', 'date'],
-            'record_payment' => ['sometimes', 'boolean'],
-            'payment_method' => ['required_if_accepted:record_payment', 'nullable', 'string', Rule::in(PaymentMethod::values())],
-            'payment_transaction_no' => ['nullable', 'string', 'max:255'],
-            'payment_paid_at' => ['nullable', 'date'],
-            'payment_notes' => ['nullable', 'string', 'max:1000'],
+            'period_starts' => ['required_if:role,user', 'nullable', 'date_format:Y-m-d'],
         ];
     }
 }

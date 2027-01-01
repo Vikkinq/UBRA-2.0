@@ -36,7 +36,8 @@ class UpdateUserRequest extends FormRequest
             'status' => ['required', 'string', Rule::in(UserAccountStatus::values())],
             'plan_id' => ['required_with:billing_cycle,period_starts', 'integer', 'exists:plans,id'],
             'billing_cycle' => ['required_with:plan_id,period_starts', 'string', Rule::in(BillingCycle::values())],
-            'period_starts' => ['required_with:plan_id,billing_cycle', 'date'],
+            'period_starts' => ['required_with:plan_id,billing_cycle,period_ends', 'date'],
+            'period_ends' => ['sometimes', 'required', 'date'],
             'subscription_baseline' => [
                 'present_with:plan_id,billing_cycle,period_starts',
                 'nullable',

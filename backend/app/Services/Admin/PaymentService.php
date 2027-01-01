@@ -20,7 +20,6 @@ class PaymentService
     public function __construct(
         private readonly ReferenceCodeService $referenceCodes,
         private readonly InvoiceService $invoices,
-        private readonly SubscriptionPeriodService $periods,
         private readonly SubscriptionRenewalService $renewals,
     ) {}
 
@@ -74,7 +73,7 @@ class PaymentService
             $renewal = $invoice->type === InvoiceType::Renewal;
             if ($prepaid && ($subscription->status !== SubscriptionStatus::Pending
                 || ! $subscription->user()->where('status', UserAccountStatus::Active)->exists())) {
-                throw ValidationException::withMessages(['invoice' => 'Review this account before accepting activation payment.']);
+                throw ValidationException::withMessages(['invoice' => 'Review this account before accepting initial payment.']);
             }
             if (($renewal || $prepaid) && $paidAt->gt(now($zone))) {
                 throw ValidationException::withMessages(['paid_at' => 'The payment cannot be in the future.']);
@@ -106,18 +105,7 @@ class PaymentService
             if ($renewal) {
                 $this->renewals->applyPayment($subscription, $invoice, $paidAt);
             } elseif ($full) {
-                if ($prepaid) {
-                    $start = $paidAt->copy()->startOfDay();
-                    $end = $this->periods->calculatePeriodEnd($start, $invoice->billing_cycle, $start);
-                    $invoice->period_starts = $start;
-                    $invoice->period_ends = $end;
-                    $subscription->fill([
-                        'billing_anchor_date' => $start->toDateString(),
-                        'period_starts' => $start,
-                        'period_ends' => $end,
-                    ]);
-                }
-                $this->invoices->settle($invoice, InvoiceStatus::Paid, $paidAt, $subscription);
+                $this->invoices->settle($invoice, InvoiceStatus::Paid, $paidAt);
             }
 
             if (! $full) {

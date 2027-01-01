@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { getApiErrorMessage } from "@/components/Toast";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { fetchAdminSubscription, generateRenewal } from "@/lib/api/admin-subscriptions";
+import { approveSubscription, fetchAdminSubscription, generateRenewal } from "@/lib/api/admin-subscriptions";
 import { formatBillingDate as formatDate, formatBillingDateTime as formatDateTime } from "@/lib/subscription-period";
 import { getInitials } from "@/lib/format";
 import { hasPermission } from "@/lib/has-permission";
@@ -186,7 +186,17 @@ export default function AdminSubscriptionShowPage() {
               </DetailItem>
             </DetailGrid>
 
-            {subscription.renewal && hasPermission(actor, "create.billings") && (
+            {subscription.approval && (
+              <InitialApproval
+                subscription={subscription}
+                canApprove={hasPermission(actor, "update.subscriptions")}
+                onApproved={(updated) => {
+                  setSubscription({ ...subscription, ...updated, approval: null, renewal: null });
+                  setHistoryVersion((value) => value + 1);
+                }}
+              />
+            )}
+            {!subscription.approval && subscription.renewal && hasPermission(actor, "create.billings") && (
               <RenewalAction subscription={subscription} canView={canViewInvoices} onIssued={() => setHistoryVersion((value) => value + 1)} key={subscription.ulid} />
             )}
 
@@ -261,6 +271,65 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
     <div className="space-y-1">
       <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
       <dd className="text-sm text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+function InitialApproval({ subscription, canApprove, onApproved }: {
+  subscription: AdminSubscription;
+  canApprove: boolean;
+  onApproved: (updated: AdminSubscription) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const approval = subscription.approval;
+  if (!approval) return null;
+
+  async function approve() {
+    setBusy(true);
+    setError("");
+    try {
+      onApproved(await approveSubscription(subscription.ulid));
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4">
+      <div>
+        <p className="text-sm font-medium">{approval.message}</p>
+        {approval.start && approval.end && (
+          <p className="text-sm">Coverage on approval · {formatDate(approval.start)} → {formatDate(approval.end)}</p>
+        )}
+        {approval.due_on && (
+          <p className="text-sm text-muted-foreground">Initial invoice due {formatDate(approval.due_on)}</p>
+        )}
+      </div>
+      {canApprove && approval.state === "ready" && (
+        <>
+          <Button onClick={() => setOpen(true)}>Approve</Button>
+          <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Approve subscription?</DialogTitle>
+                <DialogDescription>
+                  Approve {subscription.plan?.name} for {subscription.subscription_code} from {formatDate(approval.start)}
+                  {" "}to {formatDate(approval.end)}. The start date sets the billing anniversary.
+                </DialogDescription>
+              </DialogHeader>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <DialogFooter>
+                <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+                <Button disabled={busy} onClick={approve}>{busy ? "Approving…" : "Approve"}</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </div>
   );
 }

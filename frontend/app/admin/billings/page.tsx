@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Eye, Inbox } from "lucide-react";
+import { Eye, Inbox, Wallet } from "lucide-react";
 
+import { RecordPaymentDialog } from "@/components/admin/billings/RecordPaymentDialog";
+import { hasPermission } from "@/lib/has-permission";
+import { useUser } from "@/lib/session";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { SkeletonLoader } from "@/components/SkeletonLoader";
 import { SkeletonReveal } from "@/components/SkeletonReveal";
@@ -13,9 +16,9 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getApiErrorMessage } from "@/components/Toast";
+import { getApiErrorMessage, notify } from "@/components/Toast";
 import { fetchAdminInvoices } from "@/lib/api/admin-billing";
-import { formatInvoiceStatus, formatInvoiceType, invoiceStatusLabels, invoiceTypeLabels } from "@/lib/billing-format";
+import { isInvoiceOpen, formatInvoiceStatus, formatInvoiceType, invoiceStatusLabels, invoiceTypeLabels } from "@/lib/billing-format";
 import { formatBillingDate as formatDate } from "@/lib/subscription-period";
 import { getInitials } from "@/lib/format";
 import { formatPlanMoney } from "@/lib/plan-format";
@@ -52,6 +55,8 @@ const filterFields = [
 ];
 
 export default function AdminBillingsPage() {
+  const canRecord = hasPermission(useUser(), "create.payments");
+  const [paymentInvoice, setPaymentInvoice] = useState<AdminInvoice | null>(null);
   const [rows, setRows] = useState<AdminInvoice[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [search, setSearch] = useState("");
@@ -179,7 +184,12 @@ export default function AdminBillingsPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(row.due_at)}</TableCell>
                     <TableCell>
-                      <div className="flex justify-end">
+                      <div className="flex items-center justify-end gap-2">
+                        {canRecord && isInvoiceOpen(row.status) && Number(row.balance) > 0 && (
+                          <Button size="sm" variant="outline" onClick={() => setPaymentInvoice(row)}>
+                            <Wallet className="size-4" /> Record Payment
+                          </Button>
+                        )}
                         <Link href={`/admin/billings/${row.ulid}`}>
                           <Button type="button" size="icon-sm" variant="ghost" title="View invoice">
                             <Eye className="size-4" />
@@ -196,6 +206,17 @@ export default function AdminBillingsPage() {
           <AppPagination meta={meta} onPageChange={setPage} noun="invoice" loading={false} />
         </div>
       </SkeletonReveal>
+      {paymentInvoice && (
+        <RecordPaymentDialog
+          invoice={paymentInvoice}
+          open
+          onOpenChange={(open) => { if (!open) setPaymentInvoice(null); }}
+          onRecorded={() => {
+            notify.success("Payment recorded", { itemName: paymentInvoice.invoice_code });
+            void loadRows();
+          }}
+        />
+      )}
     </div>
   );
 }

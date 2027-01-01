@@ -39,21 +39,7 @@ function subscriptionPayload(values: Pick<AdminUserFormValues, "role" | "plan_id
   return {
     plan_id: Number(values.plan_id),
     billing_cycle: values.billing_cycle,
-    period_starts: values.period_starts,
-  };
-}
-
-function initialPaymentPayload(values: AdminUserFormValues) {
-  if (!hasSubscriptionRole(values.role) || !values.record_payment) {
-    return {};
-  }
-
-  return {
-    record_payment: true,
-    payment_method: values.payment_method,
-    payment_transaction_no: values.payment_transaction_no || undefined,
-    payment_paid_at: values.payment_paid_at || undefined,
-    payment_notes: values.payment_notes || undefined,
+    period_starts: values.period_starts || undefined,
   };
 }
 
@@ -68,7 +54,6 @@ export async function createAdminUser(payload: AdminUserFormValues): Promise<Adm
     password_confirmation: payload.password_confirmation,
     status: payload.status,
     ...subscriptionPayload(payload),
-    ...initialPaymentPayload(payload),
   });
   return data.data;
 }

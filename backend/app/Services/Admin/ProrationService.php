@@ -13,6 +13,16 @@ class ProrationService
 {
     public function __construct(private readonly SubscriptionRenewalService $renewals) {}
 
+    public function issuedRenewalReason(Subscription $subscription): ?string
+    {
+        $start = $subscription->period_ends?->setTimezone(config('app.timezone'))->toDateString();
+        if ($start && $this->renewals->existing($subscription, $start)) {
+            return 'The renewal invoice has already been issued. Any upgrade requires staff review.';
+        }
+
+        return null;
+    }
+
     /** @return array{reason:string}|array{remaining:int,days:int} */
     public function window(Subscription $subscription, Carbon $effective): array
     {
@@ -30,8 +40,8 @@ class ProrationService
         if ($today->lt($start)) {
             return ['reason' => 'Wait until the prepaid period begins on '.$start->toDateString().'.'];
         }
-        if ($this->renewals->existing($subscription, $end->toDateString())) {
-            return ['reason' => 'The renewal invoice has already been issued. Any change requires staff review.'];
+        if ($reason = $this->issuedRenewalReason($subscription)) {
+            return ['reason' => $reason];
         }
 
         return ['remaining' => (int) $today->diffInDays($end), 'days' => (int) $start->diffInDays($end)];

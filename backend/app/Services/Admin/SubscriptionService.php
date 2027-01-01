@@ -32,6 +32,7 @@ class SubscriptionService
         string $billingCycle,
         ?User $changedBy = null,
         ?CarbonInterface $periodStarts = null,
+        bool $requestedStart = false,
     ): Subscription {
         $cycle = $this->parseBillingCycle($billingCycle);
 
@@ -70,7 +71,7 @@ class SubscriptionService
             ? SubscriptionStatus::Active
             : SubscriptionStatus::Pending;
 
-        return DB::transaction(function () use ($user, $plan, $cycle, $amount, $starts, $billingAnchorDate, $periodEnds, $trialEndsAt, $changedBy, $status): Subscription {
+        return DB::transaction(function () use ($user, $plan, $cycle, $amount, $starts, $billingAnchorDate, $periodEnds, $trialEndsAt, $changedBy, $status, $requestedStart): Subscription {
             $subscription = Subscription::query()->create([
                 'subscription_code' => $this->referenceCodes->next('subscription', 'SUB'),
                 'user_id' => $user->id,
@@ -94,11 +95,13 @@ class SubscriptionService
                 'from_amount' => null,
                 'to_amount' => $amount,
                 'changed_by' => $changedBy?->id,
-                'reason' => 'Initial subscription',
+                'reason' => $requestedStart && $status === SubscriptionStatus::Pending
+                    ? SubscriptionPlanChange::REQUESTED_START
+                    : 'Initial subscription',
                 'effective_at' => $starts,
             ]);
 
-            $this->invoices->createInitial($subscription, $changedBy, $starts);
+            $this->invoices->createInitial($subscription, $changedBy);
 
             return $subscription->refresh()->load(['plan', 'planChanges']);
         });
@@ -106,7 +109,7 @@ class SubscriptionService
 
     /**
      * Update the user's current (pending, active or suspended) subscription, or subscribe if there is none.
-     * An open invoice without payments is updated to match; a plan change on an invoice with payments is rejected.
+     * Existing subscriptions keep their frequency and require all initial and renewal invoices to be closed.
      *
      * @param array{
      *     ulid: string,
@@ -127,6 +130,7 @@ class SubscriptionService
         CarbonInterface $periodStarts,
         ?User $changedBy = null,
         ?array $baseline = null,
+        ?CarbonInterface $submittedEnd = null,
     ): Subscription {
         $cycle = $this->parseBillingCycle($billingCycle);
 
@@ -142,7 +146,7 @@ class SubscriptionService
             ? $starts->copy()->addDays($plan->trial_days)
             : null;
 
-        return DB::transaction(function () use ($user, $plan, $cycle, $amount, $starts, $trialEndsAt, $changedBy, $baseline): Subscription {
+        return DB::transaction(function () use ($user, $plan, $cycle, $amount, $starts, $trialEndsAt, $changedBy, $baseline, $submittedEnd): Subscription {
             $subscription = Subscription::query()
                 ->where('user_id', $user->id)
                 ->whereIn('status', [
@@ -160,10 +164,60 @@ class SubscriptionService
                 return $this->subscribe($user, $plan, $cycle->value, $changedBy, $starts);
             }
 
-            $startChanged = ($baseline['period_starts'] ?? null) !== $starts->toDateString();
+            $zone = config('app.timezone');
+            $active = $subscription->status === SubscriptionStatus::Active;
+            $savedStart = $subscription->period_starts?->setTimezone($zone)->toDateString();
+            $startChanged = $savedStart !== $starts->toDateString();
+            if ($active && $startChanged) {
+                throw ValidationException::withMessages([
+                    'period_starts' => 'The active period start is read-only.',
+                ]);
+            }
+            if ($active && $submittedEnd !== null
+                && $subscription->period_ends?->setTimezone($zone)->toDateString() !== $submittedEnd->copy()->setTimezone($zone)->toDateString()) {
+                throw ValidationException::withMessages([
+                    'period_ends' => 'The active period end is read-only.',
+                ]);
+            }
+
+            if ($startChanged && $this->proration->issuedRenewalReason($subscription) !== null) {
+                throw ValidationException::withMessages([
+                    'period_starts' => 'The period start cannot change because a renewal invoice was already issued for the current period end.',
+                ]);
+            }
+
+            if ($subscription->billing_cycle !== $cycle) {
+                throw ValidationException::withMessages([
+                    'billing_cycle' => 'Billing frequency cannot be changed through Edit User.',
+                ]);
+            }
+
+            $openInvoice = $subscription->invoices()
+                ->whereIn('type', [InvoiceType::Initial, InvoiceType::Renewal])
+                ->whereIn('status', [InvoiceStatus::Pending, InvoiceStatus::Partial, InvoiceStatus::Overdue])
+                ->lockForUpdate()
+                ->first();
+
+            if ($openInvoice !== null) {
+                throw ValidationException::withMessages([
+                    'subscription' => "Resolve open invoice {$openInvoice->invoice_code} before changing the plan or billing dates.",
+                ]);
+            }
+
+            if ($subscription->status === SubscriptionStatus::Pending) {
+                throw ValidationException::withMessages([
+                    'subscription' => 'Review the pending initial invoice under Subscriptions before changing billing.',
+                ]);
+            }
+
             $oldCents = Invoice::toCents($subscription->amount);
             $newCents = Invoice::toCents($amount);
-            if ($oldCents > 0 && $newCents > $oldCents && $subscription->billing_cycle === $cycle) {
+            // Free-to-paid assignment skips proration but still respects an issued renewal.
+            if ($oldCents === 0 && $newCents > 0 && ($reason = $this->proration->issuedRenewalReason($subscription))) {
+                throw ValidationException::withMessages(['plan_id' => $reason]);
+            }
+
+            if ($oldCents > 0 && $newCents > $oldCents) {
                 if ($startChanged || $plan->trial_days > 0 || $plan->id === $subscription->plan_id) {
                     throw ValidationException::withMessages([
                         'plan_id' => 'Choose a different paid plan without a trial and keep the current period start.',
@@ -179,52 +233,14 @@ class SubscriptionService
                 ]);
             }
 
-            $billingAnchorDate = $startChanged
-                ? $starts->copy()
-                : ($subscription->billing_anchor_date ?? $starts->copy());
-            $periodEnds = $amount > 0
-                ? $this->periods->calculatePeriodEnd($starts, $cycle, $billingAnchorDate)
-                : null;
             $planChanged = $subscription->plan_id !== $plan->id
-                || $subscription->billing_cycle !== $cycle
-                || (float) $subscription->amount !== $amount;
-
-            /** @var Invoice|null $openInvoice */
-            $openInvoice = $subscription->invoices()
-                ->whereIn('status', [InvoiceStatus::Pending, InvoiceStatus::Partial, InvoiceStatus::Overdue])
-                ->latest('id')
-                ->lockForUpdate()
-                ->first();
-
-            if ($openInvoice !== null && (! $openInvoice->status->isOpen() || $openInvoice->balanceInCents() <= 0)) {
-                throw ValidationException::withMessages([
-                    'invoice' => ['The open invoice changed while the subscription was being edited. Refresh and try again.'],
-                ]);
-            }
-
-            if ($subscription->period_starts === null && ($baseline['payment_due'] ?? null) !== $openInvoice?->due_at?->toDateString()) {
-                throw ValidationException::withMessages([
-                    'subscription' => ['The payment due date changed. Refresh and review the subscription.'],
-                ]);
-            }
-
-            if ($openInvoice?->type === InvoiceType::Renewal) {
-                throw ValidationException::withMessages([
-                    'subscription' => ['Resolve the issued renewal invoice before changing this subscription.'],
-                ]);
-            }
+                || $oldCents !== $newCents;
 
             if ($subscription->period_starts?->isFuture() && $subscription->invoices()
                 ->where('type', InvoiceType::Renewal)->where('status', InvoiceStatus::Paid)
                 ->where('period_starts', $subscription->period_starts)->exists()) {
                 throw ValidationException::withMessages([
                     'subscription' => ['Wait until the prepaid renewal starts before changing this subscription.'],
-                ]);
-            }
-
-            if ($planChanged && $openInvoice !== null && Invoice::toCents($openInvoice->amount_paid) > 0) {
-                throw ValidationException::withMessages([
-                    'plan_id' => ["Invoice {$openInvoice->invoice_code} already has payments. Settle or waive it before changing the plan."],
                 ]);
             }
 
@@ -245,40 +261,37 @@ class SubscriptionService
 
             $updates = [
                 'plan_id' => $plan->id,
-                'billing_cycle' => $cycle,
                 'amount' => $amount,
                 'trial_ends_at' => $trialEndsAt,
-                'period_starts' => $starts,
-                'period_ends' => $periodEnds,
             ];
 
             $fromFree = Invoice::toCents($subscription->amount) === 0 && $amount > 0 && $trialEndsAt === null;
-            if ($fromFree && ($openInvoice || $subscription->status !== SubscriptionStatus::Active)) {
+            if ($fromFree && $subscription->status !== SubscriptionStatus::Active) {
                 throw ValidationException::withMessages([
                     'subscription' => ['Review the account and any unpaid invoices before assigning a paid plan.'],
                 ]);
             }
 
-            if ($fromFree || ($subscription->status === SubscriptionStatus::Pending && $subscription->period_starts === null
-                && $amount > 0 && $trialEndsAt === null)) {
+            if ($fromFree) {
                 $updates['status'] = SubscriptionStatus::Pending;
                 $updates['billing_anchor_date'] = null;
                 $updates['period_starts'] = null;
                 $updates['period_ends'] = null;
-            } elseif ($startChanged) {
-                $updates['billing_anchor_date'] = $starts->toDateString();
+            } elseif (! $active) {
+                $anchor = $startChanged ? $starts : ($subscription->billing_anchor_date ?? $starts);
+                $updates['period_starts'] = $starts;
+                $updates['period_ends'] = $amount > 0
+                    ? $this->periods->calculatePeriodEnd($starts, $cycle, $anchor)
+                    : null;
+                if ($startChanged) {
+                    $updates['billing_anchor_date'] = $starts->toDateString();
+                }
             }
 
             $subscription->update($updates);
 
-            if ($subscription->status === SubscriptionStatus::Pending && $trialEndsAt !== null) {
-                $subscription->update(['status' => SubscriptionStatus::Active]);
-            }
-
             if ($fromFree) {
-                $this->invoices->createInitial($subscription, $changedBy, $starts);
-            } elseif ($openInvoice !== null) {
-                $this->invoices->refreshFromSubscription($openInvoice, $subscription, $starts);
+                $this->invoices->createInitial($subscription, $changedBy);
             }
 
             return $subscription->refresh()->load(['plan', 'planChanges']);

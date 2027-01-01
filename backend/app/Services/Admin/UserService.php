@@ -2,10 +2,7 @@
 
 namespace App\Services\Admin;
 
-use App\Enums\InvoiceStatus;
-use App\Enums\InvoiceType;
 use App\Models\Plan;
-use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use App\Support\UserAccountStatus;
@@ -18,7 +15,6 @@ class UserService
 {
     public function __construct(
         private readonly SubscriptionService $subscriptions,
-        private readonly PaymentService $payments,
     ) {}
 
     public function revokeAuthSessions(User $user): void
@@ -49,47 +45,18 @@ class UserService
 
                 $plan = Plan::query()->findOrFail($data['plan_id']);
 
-                $subscription = $this->subscriptions->subscribe(
+                $this->subscriptions->subscribe(
                     $user,
                     $plan,
                     (string) $data['billing_cycle'],
                     $changedBy,
-                    Carbon::parse($data['period_starts']),
+                    Carbon::parse($data['period_starts'], config('app.timezone')),
+                    requestedStart: true,
                 );
-
-                $this->recordInitialPayment($subscription, $data, $changedBy);
             }
 
             return $user->load(['roles', 'currentSubscription.plan']);
         });
-    }
-
-    /**
-     * Pay the initial invoice in full when "Record payment now" was filled on Create User.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function recordInitialPayment(Subscription $subscription, array $data, ?User $recordedBy): void
-    {
-        if (empty($data['record_payment'])) {
-            return;
-        }
-
-        $invoice = $subscription->invoices()
-            ->where('type', InvoiceType::Initial)
-            ->whereIn('status', [InvoiceStatus::Pending, InvoiceStatus::Partial, InvoiceStatus::Overdue])
-            ->first();
-
-        if ($invoice === null) {
-            return;
-        }
-
-        $this->payments->record($invoice, [
-            'method' => $data['payment_method'],
-            'transaction_no' => $data['payment_transaction_no'] ?? null,
-            'paid_at' => $data['payment_paid_at'] ?? null,
-            'notes' => $data['payment_notes'] ?? null,
-        ], $recordedBy);
     }
 
     /**
@@ -148,6 +115,7 @@ class UserService
                     Carbon::parse($data['period_starts']),
                     $actor,
                     $data['subscription_baseline'],
+                    isset($data['period_ends']) ? Carbon::parse($data['period_ends']) : null,
                 );
             }
 

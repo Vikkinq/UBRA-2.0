@@ -151,7 +151,15 @@ class User extends Authenticatable
             return null;
         }
 
-        if ($subscription->period_ends !== null && $subscription->period_ends->lte(now(config('app.timezone')))) {
+        $now = now(config('app.timezone'));
+        // Early renewals retain existing access. Only a scheduled initial period delays access.
+        if ($subscription->period_starts?->gt($now) && $subscription->planChanges()
+            ->where('reason', SubscriptionPlanChange::REQUESTED_START)
+            ->where('effective_at', $subscription->period_starts)->exists()) {
+            return null;
+        }
+
+        if ($subscription->period_ends !== null && $subscription->period_ends->lte($now)) {
             return null;
         }
 

@@ -122,7 +122,6 @@ export function UserForm({
           values={values}
           onChange={onChange}
           planOptions={planOptions}
-          showPaymentFields={mode === "create"}
           disabled={disabled}
         />
       ) : null}

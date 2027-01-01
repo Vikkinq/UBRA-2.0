@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SubscriptionPlanChange extends Model
 {
+    public const REQUESTED_START = 'Initial subscription with requested start';
+
     protected $fillable = [
         'subscription_id',
         'from_plan_id',

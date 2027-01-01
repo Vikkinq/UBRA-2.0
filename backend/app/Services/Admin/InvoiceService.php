@@ -15,6 +15,13 @@ use Illuminate\Validation\ValidationException;
 
 class InvoiceService
 {
+    private const INITIAL_DUE_DAYS = 7;
+
+    public function initialDueDate(CarbonInterface $issuedAt): CarbonInterface
+    {
+        return $issuedAt->copy()->setTimezone(config('app.timezone'))->startOfDay()->addDays(self::INITIAL_DUE_DAYS);
+    }
+
     public function __construct(private readonly ReferenceCodeService $referenceCodes) {}
 
     public function createRenewal(Subscription $subscription, CarbonInterface $start, CarbonInterface $end, User $actor, string $subtotal): Invoice
@@ -36,8 +43,9 @@ class InvoiceService
         ]);
     }
 
-    public function createInitial(Subscription $subscription, ?User $recordedBy = null, ?CarbonInterface $due = null): Invoice
+    public function createInitial(Subscription $subscription, ?User $recordedBy = null): Invoice
     {
+        $issuedAt = now(config('app.timezone'));
         $invoice = new Invoice([
             'invoice_code' => $this->referenceCodes->next('invoice', 'INV'),
             'user_id' => $subscription->user_id,
@@ -47,31 +55,20 @@ class InvoiceService
             'tax' => 0,
             'amount_paid' => 0,
             'status' => InvoiceStatus::Pending,
-            'issued_at' => now(),
+            'issued_at' => $issuedAt,
             'recorded_by' => $recordedBy?->id,
-        ]);
-
-        return $this->refreshFromSubscription($invoice, $subscription, $due);
-    }
-
-    /**
-     * Copy plan, cycle, period and amount from the subscription onto an unsettled invoice.
-     */
-    public function refreshFromSubscription(Invoice $invoice, Subscription $subscription, ?CarbonInterface $due = null): Invoice
-    {
-        $invoice->fill([
             'plan_id' => $subscription->plan_id,
             'billing_cycle' => $subscription->billing_cycle,
             'period_starts' => $subscription->period_starts,
             'period_ends' => $subscription->period_ends,
             'subtotal' => $subscription->amount,
             'total' => $subscription->amount,
-            'due_at' => $subscription->trial_ends_at ?? $subscription->period_starts ?? $due ?? now(),
+            'due_at' => $subscription->trial_ends_at ?? $subscription->period_starts ?? $this->initialDueDate($issuedAt),
         ]);
         $invoice->save();
 
         if (Invoice::toCents($invoice->total) <= 0) {
-            $this->settle($invoice, InvoiceStatus::Paid, now(), $subscription);
+            $this->settle($invoice, InvoiceStatus::Paid, now());
         }
 
         return $invoice;
@@ -150,7 +147,7 @@ class InvoiceService
                 'notes' => $this->appendNote($invoice->notes, $notes),
             ]);
 
-            return $this->settle($invoice, InvoiceStatus::Waived, now(), $subscription);
+            return $this->settle($invoice, InvoiceStatus::Waived, now());
         });
     }
 
@@ -181,23 +178,14 @@ class InvoiceService
         ];
     }
 
-    /**
-     * Close the invoice as paid or waived and activate its subscription if it was waiting on payment.
-     * Suspended and cancelled subscriptions are never lifted here.
-     */
     public function settle(
         Invoice $invoice,
         InvoiceStatus $status,
         CarbonInterface $paidAt,
-        Subscription $subscription,
     ): Invoice {
         $invoice->status = $status;
         $invoice->paid_at = $paidAt;
         $invoice->save();
-
-        if ($invoice->type === InvoiceType::Initial && $subscription->status === SubscriptionStatus::Pending) {
-            $subscription->update(['status' => SubscriptionStatus::Active]);
-        }
 
         return $invoice;
     }

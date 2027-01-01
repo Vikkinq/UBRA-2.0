@@ -165,7 +165,7 @@ class SubscriptionRenewalService
         }
 
         if ($invoice->balanceInCents() === 0) {
-            $this->invoices->settle($invoice, InvoiceStatus::Paid, $paidAt, $subscription);
+            $this->invoices->settle($invoice, InvoiceStatus::Paid, $paidAt);
             $subscription->update([
                 'period_starts' => $invoice->period_starts,
                 'period_ends' => $invoice->period_ends,
